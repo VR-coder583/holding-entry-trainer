@@ -1,0 +1,2037 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Aviation Holding Pattern & Wind Correction Trainer (3D vs 2D)</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter & JetBrains Mono for authentic EFB/Avionics typography -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        mono: ['JetBrains Mono', 'monospace'],
+                    },
+                    colors: {
+                        cockpit: {
+                            bg: '#090d16',
+                            panel: '#111827',
+                            card: '#1a2333',
+                            border: '#2b384e',
+                            cyan: '#38bdf8',
+                            amber: '#fbbf24',
+                            emerald: '#34d399',
+                            magenta: '#e879f9',
+                            rose: '#fb7185'
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body {
+            background-color: #090d16;
+            color: #f1f5f9;
+            overflow-x: hidden;
+        }
+        /* Custom Range Slider Styling for Avionics Feel */
+        input[type=range] {
+            -webkit-appearance: none;
+            background: transparent;
+        }
+        input[type=range]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            height: 16px;
+            width: 16px;
+            border-radius: 50%;
+            background: #38bdf8;
+            cursor: pointer;
+            margin-top: -6px;
+            box-shadow: 0 0 8px rgba(56, 189, 248, 0.6);
+            border: 2px solid #090d16;
+        }
+        input[type=range]::-webkit-slider-runnable-track {
+            width: 100%;
+            height: 4px;
+            cursor: pointer;
+            background: #2b384e;
+            border-radius: 2px;
+        }
+        input[type=range]:focus {
+            outline: none;
+        }
+        .efb-glow-cyan {
+            box-shadow: 0 0 15px rgba(56, 189, 248, 0.15);
+        }
+        .efb-glow-amber {
+            box-shadow: 0 0 15px rgba(251, 191, 36, 0.15);
+        }
+        /* Custom Scrollbar */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #090d16;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #2b384e;
+            border-radius: 3px;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col font-sans antialiased selection:bg-sky-500 selection:text-white">
+
+    <!-- Top Avionics Navigation & Mode Selector Bar -->
+    <header class="bg-cockpit-panel border-b border-cockpit-border sticky top-0 z-30 px-4 py-3 shadow-lg">
+        <div class="max-w-7xl mx-auto flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+            <!-- Brand & Title -->
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-xl bg-sky-500/10 border border-sky-400/30 flex items-center justify-center text-sky-400 shrink-0">
+                    <!-- Aviation HSI Icon SVG -->
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <circle cx="12" cy="12" r="9" />
+                        <path stroke-linecap="round" d="M12 3v3m0 12v3M3 12h3m12 0h3" />
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M12 7l2.5 5-2.5 5-2.5-5z" />
+                    </svg>
+                </div>
+                <div>
+                    <div class="flex items-center gap-2">
+                        <h1 class="text-base sm:text-lg font-bold tracking-tight text-white">IFR Holding & Drift Trainer</h1>
+                        <span class="px-2 py-0.5 text-[10px] font-mono uppercase tracking-wider bg-sky-500/20 text-sky-300 border border-sky-500/30 rounded-full">EFB Pro</span>
+                    </div>
+                    <p class="text-xs text-slate-400">Entry Sectors & Wind Correction Methods (3D vs. 2D)</p>
+                </div>
+            </div>
+
+            <!-- Primary Method & View Switcher -->
+            <div class="flex flex-wrap items-center gap-2">
+                <!-- Method Toggle Pill Group -->
+                <div class="inline-flex p-1 rounded-xl bg-cockpit-bg border border-cockpit-border">
+                    <button id="btn-mode-3d" onclick="setWindMethod('3D')" class="px-3 sm:px-4 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-all flex items-center gap-1.5 bg-sky-500 text-slate-950 shadow">
+                        <span class="w-2 h-2 rounded-full bg-slate-950"></span>
+                        3D Method (Triple Drift)
+                    </button>
+                    <button id="btn-mode-2d" onclick="setWindMethod('2D')" class="px-3 sm:px-4 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-all flex items-center gap-1.5 text-slate-300 hover:text-white">
+                        <span class="w-2 h-2 rounded-full bg-amber-400"></span>
+                        2D Method (1d + 90°/2d Turn)
+                    </button>
+                </div>
+
+                <!-- Utility Tabs: Theory & Quiz -->
+                <div class="inline-flex p-1 rounded-xl bg-cockpit-bg border border-cockpit-border">
+                    <button id="btn-tab-sim" onclick="setActiveView('sim')" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-cockpit-card text-sky-400 border border-cockpit-border/80 transition">
+                        Simulator
+                    </button>
+                    <button id="btn-tab-compare" onclick="setActiveView('compare')" class="px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-400 hover:text-white transition">
+                        3D vs 2D Guide
+                    </button>
+                    <button id="btn-tab-quiz" onclick="setActiveView('quiz')" class="px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-400 hover:text-white transition">
+                        Practice Quiz
+                    </button>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Content Container -->
+    <main class="flex-1 max-w-7xl w-full mx-auto p-3 sm:p-5">
+
+        <!-- ==================== VIEW 1: INTERACTIVE SIMULATOR ==================== -->
+        <div id="view-sim" class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+
+            <!-- Left Column: Flight Parameters & Wind Controls (4 cols on lg) -->
+            <div class="lg:col-span-4 flex flex-col gap-4">
+
+                <!-- Holding Geometry Card -->
+                <div class="bg-cockpit-panel border border-cockpit-border rounded-2xl p-4 shadow-md">
+                    <div class="flex items-center justify-between mb-3">
+                        <h2 class="text-xs font-mono uppercase tracking-wider text-sky-400 font-semibold">1. Holding Pattern & Entry</h2>
+                        <button onclick="randomizeScenario()" class="text-xs bg-cockpit-card hover:bg-slate-700 text-slate-200 px-2.5 py-1 rounded-lg border border-cockpit-border transition flex items-center gap-1">
+                            <svg class="w-3.5 h-3.5 text-sky-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
+                            Random
+                        </button>
+                    </div>
+
+                    <!-- Inbound Course -->
+                    <div class="mb-4">
+                        <div class="flex justify-between items-center mb-1">
+                            <label class="text-xs text-slate-300 font-medium">Inbound Course (INBD)</label>
+                            <div class="flex items-center gap-1">
+                                <input type="number" id="num-inbound" min="1" max="360" value="090" class="w-16 bg-cockpit-bg border border-cockpit-border rounded-lg px-2 py-0.5 text-right font-mono text-sm font-bold text-emerald-400 focus:border-sky-400 outline-none">
+                                <span class="text-xs font-mono text-slate-400">°M</span>
+                            </div>
+                        </div>
+                        <input type="range" id="range-inbound" min="1" max="360" value="90" class="w-full">
+                    </div>
+
+                    <!-- Aircraft Initial Heading -->
+                    <div class="mb-4">
+                        <div class="flex justify-between items-center mb-1">
+                            <label class="text-xs text-slate-300 font-medium">Aircraft Heading (To Fix)</label>
+                            <div class="flex items-center gap-1">
+                                <input type="number" id="num-heading" min="1" max="360" value="040" class="w-16 bg-cockpit-bg border border-cockpit-border rounded-lg px-2 py-0.5 text-right font-mono text-sm font-bold text-sky-400 focus:border-sky-400 outline-none">
+                                <span class="text-xs font-mono text-slate-400">°M</span>
+                            </div>
+                        </div>
+                        <input type="range" id="range-heading" min="1" max="360" value="40" class="w-full">
+                    </div>
+
+                    <!-- Turn Direction -->
+                    <div>
+                        <label class="block text-xs text-slate-300 font-medium mb-1.5">Holding Turn Direction</label>
+                        <div class="grid grid-cols-2 gap-2">
+                            <button id="btn-turn-right" onclick="setTurnDirection('R')" class="py-2 px-3 rounded-xl text-xs font-semibold border transition flex items-center justify-center gap-1.5 bg-sky-500/20 border-sky-400 text-sky-300">
+                                <span>↻</span> Right (Standard)
+                            </button>
+                            <button id="btn-turn-left" onclick="setTurnDirection('L')" class="py-2 px-3 rounded-xl text-xs font-semibold border border-cockpit-border bg-cockpit-bg text-slate-400 hover:text-white transition flex items-center justify-center gap-1.5">
+                                <span>↺</span> Left (Non-Std)
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Wind & Aircraft Performance Card -->
+                <div class="bg-cockpit-panel border border-cockpit-border rounded-2xl p-4 shadow-md">
+                    <div class="flex items-center justify-between mb-3">
+                        <h2 class="text-xs font-mono uppercase tracking-wider text-amber-400 font-semibold">2. Wind & Airspeed (TAS)</h2>
+                        <span id="badge-max-drift" class="text-[11px] font-mono px-2 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-500/30">Max Drift: 15°</span>
+                    </div>
+
+                    <!-- Wind Direction -->
+                    <div class="mb-3.5">
+                        <div class="flex justify-between items-center mb-1">
+                            <label class="text-xs text-slate-300 font-medium">Wind From Direction</label>
+                            <div class="flex items-center gap-1">
+                                <input type="number" id="num-wind-dir" min="1" max="360" value="180" class="w-16 bg-cockpit-bg border border-cockpit-border rounded-lg px-2 py-0.5 text-right font-mono text-sm font-bold text-amber-400 focus:border-amber-400 outline-none">
+                                <span class="text-xs font-mono text-slate-400">°M</span>
+                            </div>
+                        </div>
+                        <input type="range" id="range-wind-dir" min="1" max="360" value="180" class="w-full">
+                    </div>
+
+                    <!-- Wind Speed -->
+                    <div class="mb-3.5">
+                        <div class="flex justify-between items-center mb-1">
+                            <label class="text-xs text-slate-300 font-medium">Wind Speed</label>
+                            <div class="flex items-center gap-1">
+                                <input type="number" id="num-wind-spd" min="0" max="60" value="30" class="w-16 bg-cockpit-bg border border-cockpit-border rounded-lg px-2 py-0.5 text-right font-mono text-sm font-bold text-amber-400 focus:border-amber-400 outline-none">
+                                <span class="text-xs font-mono text-slate-400">KT</span>
+                            </div>
+                        </div>
+                        <input type="range" id="range-wind-spd" min="0" max="60" value="30" class="w-full">
+                    </div>
+
+                    <!-- True Airspeed (TAS) -->
+                    <div>
+                        <div class="flex justify-between items-center mb-1">
+                            <label class="text-xs text-slate-300 font-medium">True Airspeed (TAS)</label>
+                            <div class="flex items-center gap-1">
+                                <input type="number" id="num-tas" min="90" max="260" step="5" value="120" class="w-16 bg-cockpit-bg border border-cockpit-border rounded-lg px-2 py-0.5 text-right font-mono text-sm font-bold text-slate-200 focus:border-sky-400 outline-none">
+                                <span class="text-xs font-mono text-slate-400">KT</span>
+                            </div>
+                        </div>
+                        <input type="range" id="range-tas" min="90" max="260" step="5" value="120" class="w-full">
+                    </div>
+                </div>
+
+                <!-- Computed Wind Vector Breakdown Box -->
+                <div class="bg-cockpit-card/70 border border-cockpit-border rounded-2xl p-4">
+                    <h3 class="text-xs font-mono uppercase tracking-wider text-slate-400 mb-2.5">Wind Components on Inbound Leg</h3>
+                    <div class="grid grid-cols-3 gap-2 text-center">
+                        <div class="bg-cockpit-bg p-2.5 rounded-xl border border-cockpit-border/70">
+                            <div class="text-[10px] text-slate-400 uppercase">Crosswind</div>
+                            <div id="val-xwind" class="font-mono text-sm font-bold text-amber-400 mt-0.5">30 kt R</div>
+                        </div>
+                        <div class="bg-cockpit-bg p-2.5 rounded-xl border border-cockpit-border/70">
+                            <div class="text-[10px] text-slate-400 uppercase">Inbd Wind</div>
+                            <div id="val-hwind" class="font-mono text-sm font-bold text-sky-400 mt-0.5">0 kt</div>
+                        </div>
+                        <div class="bg-cockpit-bg p-2.5 rounded-xl border border-cockpit-border/70">
+                            <div class="text-[10px] text-slate-400 uppercase">1d Drift (WCA)</div>
+                            <div id="val-1d" class="font-mono text-sm font-bold text-emerald-400 mt-0.5">+15°</div>
+                        </div>
+                    </div>
+                    <div class="mt-2.5 pt-2.5 border-t border-cockpit-border/60 flex justify-between items-center text-xs">
+                        <span class="text-slate-400">Drift & 2D Time:</span>
+                        <div class="font-mono space-x-2">
+                            <span class="text-emerald-400">1d = <strong id="lbl-1d">15°</strong></span>
+                            <span class="text-amber-400">2d = <strong id="lbl-2d">30s</strong></span>
+                            <span class="text-sky-400">3d = <strong id="lbl-3d">45°</strong></span>
+                        </div>
+                    </div>
+                </div>
+
+            </div>
+
+            <!-- Right Column: Interactive HSI / Radar Canvas & Flight Phase Breakdown (8 cols on lg) -->
+            <div class="lg:col-span-8 flex flex-col gap-4">
+
+                <!-- Top Telemetry Ribbon -->
+                <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                    <!-- Entry Type -->
+                    <div class="bg-cockpit-panel border border-cockpit-border rounded-2xl p-3 flex flex-col justify-between">
+                        <span class="text-[11px] font-mono uppercase text-slate-400">Recommended Entry</span>
+                        <div class="flex items-center justify-between mt-1">
+                            <span id="telemetry-entry" class="text-base sm:text-lg font-bold text-fuchsia-400">TEARDROP</span>
+                            <span id="telemetry-sector" class="text-[11px] font-mono px-1.5 py-0.5 rounded bg-fuchsia-500/15 text-fuchsia-300">Sector 2</span>
+                        </div>
+                    </div>
+
+                    <!-- Outbound Heading -->
+                    <div class="bg-cockpit-panel border border-cockpit-border rounded-2xl p-3 flex flex-col justify-between">
+                        <span class="text-[11px] font-mono uppercase text-slate-400">Outbound Heading</span>
+                        <div class="flex items-baseline justify-between mt-1">
+                            <span id="telemetry-out-hdg" class="text-base sm:text-lg font-mono font-bold text-sky-400">315°</span>
+                            <span id="telemetry-out-rule" class="text-[11px] font-mono text-slate-300">270° + 3d</span>
+                        </div>
+                    </div>
+
+                    <!-- Outbound Time -->
+                    <div class="bg-cockpit-panel border border-cockpit-border rounded-2xl p-3 flex flex-col justify-between">
+                        <span class="text-[11px] font-mono uppercase text-slate-400">Outbound Timing</span>
+                        <div class="flex items-baseline justify-between mt-1">
+                            <span id="telemetry-out-time" class="text-base sm:text-lg font-mono font-bold text-amber-400">01:00</span>
+                            <span id="telemetry-time-note" class="text-[11px] font-mono text-slate-400">±0s</span>
+                        </div>
+                    </div>
+
+                    <!-- Inbound Heading or 2D Cross-Leg -->
+                    <div class="bg-cockpit-panel border border-cockpit-border rounded-2xl p-3 flex flex-col justify-between">
+                        <span id="telemetry-4th-label" class="text-[11px] font-mono uppercase text-slate-400">Inbound Heading</span>
+                        <div class="flex items-baseline justify-between mt-1">
+                            <span id="telemetry-in-hdg" class="text-base sm:text-lg font-mono font-bold text-emerald-400">105°</span>
+                            <span id="telemetry-in-rule" class="text-[11px] font-mono text-slate-300">090° + 1d</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Main Interactive Canvas Container -->
+                <div class="bg-cockpit-panel border border-cockpit-border rounded-2xl p-3 sm:p-4 relative flex flex-col shadow-xl">
+                    <!-- Canvas Top Overlay Header -->
+                    <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+                        <div class="flex items-center gap-2">
+                            <span id="canvas-method-badge" class="px-2.5 py-1 rounded-lg text-xs font-mono font-bold bg-sky-500/20 text-sky-300 border border-sky-500/40">
+                                3D METHOD ACTIVE
+                            </span>
+                            <span class="text-xs text-slate-400 hidden xl:inline">North-Up Tactical HSI</span>
+                        </div>
+
+                        <!-- Visual Layer Toggles, Speed & Play/Pause Animation -->
+                        <div class="flex flex-wrap items-center gap-2">
+                            <label class="inline-flex items-center gap-1.5 text-xs text-slate-300 bg-cockpit-bg px-2.5 py-1 rounded-lg border border-cockpit-border cursor-pointer select-none">
+                                <input type="checkbox" id="chk-sectors" checked onchange="drawCanvas()" class="accent-sky-400 rounded">
+                                <span>Sectors</span>
+                            </label>
+                            <label class="inline-flex items-center gap-1.5 text-xs text-slate-300 bg-cockpit-bg px-2.5 py-1 rounded-lg border border-cockpit-border cursor-pointer select-none">
+                                <input type="checkbox" id="chk-wind-track" checked onchange="drawCanvas()" class="accent-amber-400 rounded">
+                                <span>No-Wind Ref</span>
+                            </label>
+                            <button id="btn-sim-speed" onclick="cycleSimSpeed()" class="px-2.5 py-1 rounded-lg text-xs font-mono font-semibold bg-cockpit-bg hover:bg-slate-800 text-slate-200 border border-cockpit-border transition" title="Cycle Simulation Speed">
+                                1.0x
+                            </button>
+                            <button id="btn-play-anim" onclick="toggleAnimation()" class="px-3 py-1 rounded-lg text-xs font-semibold bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 border border-emerald-500/40 transition flex items-center gap-1">
+                                <span id="anim-icon">⏸</span>
+                                <span id="anim-label">Pause</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Responsive Canvas Wrapper -->
+                    <div id="canvas-wrapper" class="relative w-full h-[370px] sm:h-[440px] bg-cockpit-bg rounded-xl border border-cockpit-border overflow-hidden">
+                        <canvas id="hsiCanvas" class="w-full h-full block"></canvas>
+
+                        <!-- Floating HUD Callout for Active Flight Phase (Bottom Left inside Canvas) -->
+                        <div class="absolute bottom-3 left-3 right-3 sm:right-auto sm:max-w-lg bg-cockpit-panel/92 backdrop-blur-md border border-cockpit-border rounded-xl p-3 shadow-lg pointer-events-none">
+                            <div class="flex items-center justify-between gap-3 mb-1">
+                                <span id="hud-phase-title" class="text-xs font-mono font-bold uppercase text-sky-400">PHASE 3: OUTBOUND LEG</span>
+                                <span id="hud-phase-hdg" class="text-xs font-mono font-bold px-2 py-0.5 rounded bg-sky-500/20 text-sky-300">HDG 315°</span>
+                            </div>
+                            <p id="hud-phase-desc" class="text-xs text-slate-200 leading-relaxed">
+                                Fly outbound heading 315° (270° + 45° triple drift) for 1:00 to offset wind drift during the inbound turn.
+                            </p>
+                        </div>
+
+                        <!-- Compass Rose Legend (Top Right inside Canvas) -->
+                        <div class="hidden sm:flex flex-col gap-1.5 absolute top-3 right-3 bg-cockpit-panel/85 backdrop-blur-sm border border-cockpit-border rounded-xl p-2.5 text-[11px] font-mono pointer-events-none">
+                            <div class="flex items-center gap-2"><span class="w-3 h-0.5 bg-emerald-400"></span> OBS / Inbound (1d)</div>
+                            <div class="flex items-center gap-2"><span class="w-3 h-0.5 bg-sky-400"></span> Active Holding Path</div>
+                            <div class="flex items-center gap-2"><span class="w-3 h-0.5 border-t border-dashed border-slate-500"></span> No-Wind Track</div>
+                            <div class="flex items-center gap-2"><span class="w-3 h-0.5 bg-fuchsia-400"></span> Entry Path</div>
+                            <div class="flex items-center gap-2"><span class="w-3 h-0.5 bg-amber-400"></span> 2D Cross-Leg / Wind</div>
+                        </div>
+                    </div>
+
+                    <!-- Step-by-Step Flight Phase Scrubber -->
+                    <div class="mt-3">
+                        <div class="flex items-center justify-between text-[11px] font-mono text-slate-400 mb-1.5">
+                            <span>FLIGHT PHASE STEP-THROUGH (CLICK TO INSPECT & PAUSE)</span>
+                            <span id="phase-progress-pct">60%</span>
+                        </div>
+                        <div id="phase-buttons-grid" class="grid grid-cols-5 gap-1.5">
+                            <button onclick="jumpToPhase(0)" id="step-btn-0" class="phase-btn py-2 px-1.5 rounded-xl border border-cockpit-border bg-cockpit-bg text-center transition hover:border-sky-400/50">
+                                <div class="text-[10px] font-mono text-fuchsia-400 font-bold">1. ENTRY</div>
+                                <div id="step-sub-0" class="text-[11px] font-mono text-slate-300 truncate mt-0.5">Teardrop</div>
+                            </button>
+                            <button onclick="jumpToPhase(1)" id="step-btn-1" class="phase-btn py-2 px-1.5 rounded-xl border border-cockpit-border bg-cockpit-bg text-center transition hover:border-sky-400/50">
+                                <div class="text-[10px] font-mono text-sky-400 font-bold">2. OUT TURN</div>
+                                <div id="step-sub-1" class="text-[11px] font-mono text-slate-300 truncate mt-0.5">Std Rate</div>
+                            </button>
+                            <button onclick="jumpToPhase(2)" id="step-btn-2" class="phase-btn py-2 px-1.5 rounded-xl border border-cockpit-border bg-cockpit-bg text-center transition hover:border-sky-400/50">
+                                <div class="text-[10px] font-mono text-sky-400 font-bold">3. OUTBOUND</div>
+                                <div id="step-sub-2" class="text-[11px] font-mono text-slate-300 truncate mt-0.5">3d / 1:00</div>
+                            </button>
+                            <button onclick="jumpToPhase(3)" id="step-btn-3" class="phase-btn py-2 px-1.5 rounded-xl border border-cockpit-border bg-cockpit-bg text-center transition hover:border-sky-400/50">
+                                <div class="text-[10px] font-mono text-amber-400 font-bold">4. INBD TURN</div>
+                                <div id="step-sub-3" class="text-[11px] font-mono text-slate-300 truncate mt-0.5">Turn Inbd</div>
+                            </button>
+                            <button onclick="jumpToPhase(4)" id="step-btn-4" class="phase-btn py-2 px-1.5 rounded-xl border border-cockpit-border bg-cockpit-bg text-center transition hover:border-sky-400/50">
+                                <div class="text-[10px] font-mono text-emerald-400 font-bold">5. INBOUND</div>
+                                <div id="step-sub-4" class="text-[11px] font-mono text-slate-300 truncate mt-0.5">1d Track</div>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Dynamic Method Explanation Banner -->
+                <div id="method-explanation-card" class="bg-cockpit-panel border border-sky-500/30 rounded-2xl p-4 shadow-md">
+                    <!-- Populated dynamically by JS based on 3D vs 2D mode -->
+                </div>
+
+            </div>
+        </div>
+
+        <!-- ==================== VIEW 2: 3D vs 2D METHOD COMPARISON GUIDE ==================== -->
+        <div id="view-compare" class="hidden space-y-5">
+            <div class="bg-cockpit-panel border border-cockpit-border rounded-2xl p-5 sm:p-6">
+                <h2 class="text-xl font-bold text-white mb-2">Understanding the 3D vs. 2D Holding Wind Correction Methods</h2>
+                <p class="text-sm text-slate-300 leading-relaxed max-w-4xl">
+                    In an instrument holding pattern, wind displaces the aircraft during both straight legs <em>and</em> the two 180° turns. While the <strong>3D Method</strong> uses a triple-drift crab angle on the outbound leg, the <strong>2D Method</strong> keeps both legs parallel with <strong>1d</strong> and splits the <strong>headwind turn</strong> into two 90° turns separated by a wind-corrected <strong>90° cross-leg timed for 2d seconds</strong> (where 1° of drift = 1 second, so 2d = 2 × drift in seconds).
+                </p>
+
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-5 mt-6">
+                    <!-- 3D Method Card -->
+                    <div class="bg-cockpit-bg border border-sky-500/40 rounded-2xl p-5 flex flex-col justify-between">
+                        <div>
+                            <div class="flex items-center justify-between mb-3">
+                                <span class="px-3 py-1 rounded-full text-xs font-mono font-bold bg-sky-500/20 text-sky-300 border border-sky-500/30">METHOD A</span>
+                                <span class="text-xs font-mono text-slate-400">Classic Triple-Drift</span>
+                            </div>
+                            <h3 class="text-lg font-bold text-sky-400 mb-2">The 3D Method (Triple Drift)</h3>
+                            <p class="text-xs text-slate-300 leading-relaxed mb-4">
+                                Absorbs all crosswind turn displacement during the <strong>outbound leg</strong> by tripling the inbound wind correction angle (<strong>3d</strong>), using continuous 180° Rate-1 turns (60s each) and <strong>1d</strong> inbound.
+                            </p>
+                            <ul class="space-y-2.5 text-xs text-slate-200">
+                                <li class="flex items-start gap-2 bg-cockpit-panel p-2.5 rounded-xl border border-cockpit-border">
+                                    <span class="text-emerald-400 font-mono font-bold shrink-0">INBD LEG:</span>
+                                    <span>Apply <strong>1d</strong> (1× WCA) into the wind for 1:00 to track the inbound course.</span>
+                                </li>
+                                <li class="flex items-start gap-2 bg-cockpit-panel p-2.5 rounded-xl border border-cockpit-border">
+                                    <span class="text-sky-400 font-mono font-bold shrink-0">OUTBD LEG:</span>
+                                    <span>Apply <strong>3d</strong> (3× WCA) into the wind so outbound crab angles away from the inbound course, compensating for drift during both 180° turns.</span>
+                                </li>
+                                <li class="flex items-start gap-2 bg-cockpit-panel p-2.5 rounded-xl border border-cockpit-border">
+                                    <span class="text-amber-400 font-mono font-bold shrink-0">TIMING:</span>
+                                    <span>Outbound leg time = <strong>1:00 + Headwind / − Tailwind</strong> (1 sec/kt) so the inbound leg takes 1:00.</span>
+                                </li>
+                            </ul>
+                        </div>
+                        <button onclick="setWindMethod('3D'); setActiveView('sim');" class="mt-5 w-full py-2.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-semibold text-xs transition">
+                            Open 3D Method in Simulator →
+                        </button>
+                    </div>
+
+                    <!-- 2D Method Card -->
+                    <div class="bg-cockpit-bg border border-amber-500/40 rounded-2xl p-5 flex flex-col justify-between">
+                        <div>
+                            <div class="flex items-center justify-between mb-3">
+                                <span class="px-3 py-1 rounded-full text-xs font-mono font-bold bg-amber-500/20 text-amber-300 border border-amber-500/30">METHOD B</span>
+                                <span class="text-xs font-mono text-slate-400">1d Legs + 90° Roll-Out & 2d Timing</span>
+                            </div>
+                            <h3 class="text-lg font-bold text-amber-400 mb-2">The 2D Method (1d Legs + 2d Timed Cross-Leg)</h3>
+                            <p class="text-xs text-slate-300 leading-relaxed mb-4">
+                                Both straight legs use only <strong>1d</strong> WCA. On the turn where the aircraft faces into the <strong>headwind</strong>, the 180° turn is split into two 90° turns with a timed straight cross-leg in between:
+                            </p>
+                            <ul class="space-y-2.5 text-xs text-slate-200">
+                                <li class="flex items-start gap-2 bg-cockpit-panel p-2.5 rounded-xl border border-cockpit-border">
+                                    <span class="text-emerald-400 font-mono font-bold shrink-0">1d LEGS:</span>
+                                    <span>Fly <strong>1d</strong> into the wind on both the Outbound Leg (1:00 + HW / − TW) and Inbound Leg (1:00).</span>
+                                </li>
+                                <li class="flex items-start gap-2 bg-cockpit-panel p-2.5 rounded-xl border border-cockpit-border">
+                                    <span class="text-amber-400 font-mono font-bold shrink-0">90° ROLL-OUT:</span>
+                                    <span>On the <strong>headwind turn</strong>, turn 90° toward the holding side and roll out onto the <strong>90° Cross-Leg ± WCA</strong> (adjusted into the wind for crosswind drift).</span>
+                                </li>
+                                <li class="flex items-start gap-2 bg-cockpit-panel p-2.5 rounded-xl border border-cockpit-border">
+                                    <span class="text-sky-400 font-mono font-bold shrink-0">2d TIMING:</span>
+                                    <span>Fly straight on that 90° cross-leg for <strong>2d seconds</strong> (<strong>2 × drift angle</strong> in seconds, e.g. <em>d = 5° → 2d = 10 seconds</em>), then turn the remaining 90° onto the next leg!</span>
+                                </li>
+                            </ul>
+                        </div>
+                        <button onclick="setWindMethod('2D'); setActiveView('sim');" class="mt-5 w-full py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold text-xs transition">
+                            Open 2D Method in Simulator →
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Worked Numerical Example Banner (d = 5° -> 2d = 10s) -->
+                <div class="mt-6 bg-cockpit-bg border border-amber-500/30 rounded-2xl p-4 sm:p-5">
+                    <div class="flex items-center justify-between flex-wrap gap-2 mb-2">
+                        <h4 class="text-sm font-bold text-amber-400 font-mono">WORKED EXAMPLE (2D METHOD): d = 5° → 2d = 10 SECONDS</h4>
+                        <span class="text-xs font-mono text-slate-400">Inbound 090° | Right Turns | Wind 050°/15kt | TAS 120kt</span>
+                    </div>
+                    <div class="grid grid-cols-1 sm:grid-cols-4 gap-3 text-xs font-mono mt-3">
+                        <div class="bg-cockpit-panel p-3 rounded-xl border border-cockpit-border">
+                            <div class="text-slate-400 text-[10px]">STEP 1: DRIFT & 2D</div>
+                            <div class="text-white font-bold mt-1">1d = 5° | 2d = 10s</div>
+                            <div class="text-slate-400 text-[11px] mt-1">1° drift = 1s timing</div>
+                        </div>
+                        <div class="bg-cockpit-panel p-3 rounded-xl border border-cockpit-border">
+                            <div class="text-slate-400 text-[10px]">STEP 2: OUTBOUND (1d)</div>
+                            <div class="text-sky-400 font-bold mt-1">HDG 275° for 01:11</div>
+                            <div class="text-slate-400 text-[11px] mt-1">270° + 5° WCA; +11s HW</div>
+                        </div>
+                        <div class="bg-cockpit-panel p-3 rounded-xl border border-amber-500/40">
+                            <div class="text-amber-400 text-[10px]">STEP 3: INBD HW TURN</div>
+                            <div class="text-amber-300 font-bold mt-1">Roll 006° for 10s</div>
+                            <div class="text-slate-400 text-[11px] mt-1">90° right (360° + 6° WCA)</div>
+                        </div>
+                        <div class="bg-cockpit-panel p-3 rounded-xl border border-cockpit-border">
+                            <div class="text-slate-400 text-[10px]">STEP 4: INBOUND (1d)</div>
+                            <div class="text-emerald-400 font-bold mt-1">Turn 90° → HDG 085°</div>
+                            <div class="text-slate-400 text-[11px] mt-1">090° − 5° WCA for 01:00</div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Side-by-Side Comparison Table -->
+                <div class="mt-6 overflow-x-auto">
+                    <table class="w-full text-left border-collapse text-xs">
+                        <thead>
+                            <tr class="border-b border-cockpit-border text-slate-400 font-mono uppercase">
+                                <th class="py-3 px-4">Holding Segment</th>
+                                <th class="py-3 px-4 text-sky-400">3D Method</th>
+                                <th class="py-3 px-4 text-amber-400">2D Method</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-cockpit-border/60 text-slate-200">
+                            <tr>
+                                <td class="py-3 px-4 font-semibold">Inbound Leg Correction</td>
+                                <td class="py-3 px-4 font-mono">1d into wind (1:00)</td>
+                                <td class="py-3 px-4 font-mono">1d into wind (1:00)</td>
+                            </tr>
+                            <tr>
+                                <td class="py-3 px-4 font-semibold">Outbound Leg Correction</td>
+                                <td class="py-3 px-4 font-mono text-sky-300">3d into wind</td>
+                                <td class="py-3 px-4 font-mono text-amber-300">1d into wind</td>
+                            </tr>
+                            <tr>
+                                <td class="py-3 px-4 font-semibold">Outbound Leg Timing</td>
+                                <td class="py-3 px-4 font-mono">1:00 + HW / − TW (1 sec/kt)</td>
+                                <td class="py-3 px-4 font-mono">1:00 + HW / − TW (1 sec/kt)</td>
+                            </tr>
+                            <tr>
+                                <td class="py-3 px-4 font-semibold">Headwind Turn Execution</td>
+                                <td class="py-3 px-4">Continuous 180° Rate-1 turn (60s)</td>
+                                <td class="py-3 px-4 text-amber-300 font-medium">Turn 90° → Roll out on <strong>90° ± WCA</strong> → Fly straight for <strong>2d seconds (2 × drift)</strong> → Turn 90°</td>
+                            </tr>
+                            <tr>
+                                <td class="py-3 px-4 font-semibold">Tailwind Turn Execution</td>
+                                <td class="py-3 px-4">Continuous 180° Rate-1 turn (60s)</td>
+                                <td class="py-3 px-4">Continuous 180° Rate-1 turn (60s)</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <!-- ==================== VIEW 3: PRACTICE QUIZ / CALCULATION TRAINER ==================== -->
+        <div id="view-quiz" class="hidden max-w-4xl mx-auto">
+            <div class="bg-cockpit-panel border border-cockpit-border rounded-2xl p-5 sm:p-6 shadow-xl">
+                <div class="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-cockpit-border">
+                    <div>
+                        <span class="text-xs font-mono uppercase tracking-wider text-sky-400">IFR Proficiency Check</span>
+                        <h2 class="text-xl font-bold text-white">Holding Entry & 2D / 3D Wind Correction Quiz</h2>
+                    </div>
+                    <div class="flex items-center gap-3">
+                        <div class="text-right">
+                            <div class="text-[10px] font-mono uppercase text-slate-400">Score</div>
+                            <div id="quiz-score" class="text-sm font-mono font-bold text-emerald-400">0 / 0</div>
+                        </div>
+                        <button onclick="generateQuizQuestion()" class="px-4 py-2 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-semibold text-xs transition">
+                            New Scenario
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Scenario Briefing Box -->
+                <div class="mt-5 bg-cockpit-bg border border-cockpit-border rounded-2xl p-4">
+                    <div class="text-xs font-mono uppercase text-amber-400 mb-2">ATC Clearance & Conditions</div>
+                    <p id="quiz-prompt" class="text-sm text-slate-200 leading-relaxed mb-4">
+                        Hold on the <strong class="text-emerald-400">090°</strong> inbound course, <strong class="text-sky-400">Right</strong> turns. Aircraft heading to the fix is <strong class="text-fuchsia-400">040°</strong>. Wind is <strong class="text-amber-400">180° at 30 kts</strong>, TAS <strong class="text-white">120 kts</strong> (1d = 15°).
+                    </p>
+                    <div class="grid grid-cols-2 sm:grid-cols-5 gap-2 text-center font-mono">
+                        <div class="bg-cockpit-panel p-2 rounded-xl border border-cockpit-border">
+                            <div class="text-[10px] text-slate-400">INBD CRS</div>
+                            <div id="q-inbd" class="text-sm font-bold text-emerald-400">090°</div>
+                        </div>
+                        <div class="bg-cockpit-panel p-2 rounded-xl border border-cockpit-border">
+                            <div class="text-[10px] text-slate-400">TURNS</div>
+                            <div id="q-turn" class="text-sm font-bold text-sky-400">RIGHT</div>
+                        </div>
+                        <div class="bg-cockpit-panel p-2 rounded-xl border border-cockpit-border">
+                            <div class="text-[10px] text-slate-400">ACFT HDG</div>
+                            <div id="q-hdg" class="text-sm font-bold text-fuchsia-400">040°</div>
+                        </div>
+                        <div class="bg-cockpit-panel p-2 rounded-xl border border-cockpit-border">
+                            <div class="text-[10px] text-slate-400">WIND</div>
+                            <div id="q-wind" class="text-sm font-bold text-amber-400">180°/30kt</div>
+                        </div>
+                        <div class="bg-cockpit-panel p-2 rounded-xl border border-cockpit-border col-span-2 sm:col-span-1">
+                            <div class="text-[10px] text-slate-400">TAS / 1d</div>
+                            <div id="q-tas" class="text-sm font-bold text-white">120 / 15°</div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- User Answer Inputs -->
+                <div class="mt-5 grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <!-- Q1: Entry Type -->
+                    <div class="bg-cockpit-card/50 border border-cockpit-border rounded-xl p-3.5">
+                        <label class="block text-xs font-semibold text-slate-300 mb-2">1. Standard Entry Procedure</label>
+                        <select id="ans-entry" class="w-full bg-cockpit-bg border border-cockpit-border rounded-lg px-3 py-2 text-sm text-white font-mono focus:border-sky-400 outline-none">
+                            <option value="DIRECT">Direct Entry (Sector 3)</option>
+                            <option value="TEARDROP">Teardrop / Offset Entry (Sector 2)</option>
+                            <option value="PARALLEL">Parallel Entry (Sector 1)</option>
+                        </select>
+                    </div>
+
+                    <!-- Q2: Outbound Heading (2D Method: 1d) -->
+                    <div class="bg-cockpit-card/50 border border-amber-500/30 rounded-xl p-3.5">
+                        <label class="block text-xs font-semibold text-amber-300 mb-2">2. Outbound Heading — 2D Method (1d)</label>
+                        <input type="number" id="ans-out-2d" placeholder="e.g. 285" min="1" max="360" class="w-full bg-cockpit-bg border border-cockpit-border rounded-lg px-3 py-2 text-sm text-white font-mono focus:border-amber-400 outline-none">
+                    </div>
+
+                    <!-- Q3: Outbound Leg Time (seconds) -->
+                    <div class="bg-cockpit-card/50 border border-sky-500/30 rounded-xl p-3.5">
+                        <label class="block text-xs font-semibold text-sky-300 mb-2">3. Outbound Leg Time in Seconds (60s ± HW/TW)</label>
+                        <input type="number" id="ans-out-time" placeholder="e.g. 60" min="20" max="120" class="w-full bg-cockpit-bg border border-cockpit-border rounded-lg px-3 py-2 text-sm text-white font-mono focus:border-sky-400 outline-none">
+                    </div>
+
+                    <!-- Q4: Outbound Heading (3D Method: 3d) -->
+                    <div class="bg-cockpit-card/50 border border-sky-500/30 rounded-xl p-3.5">
+                        <label class="block text-xs font-semibold text-sky-300 mb-2">4. Outbound Heading — 3D Method (3d)</label>
+                        <input type="number" id="ans-out-3d" placeholder="e.g. 315" min="1" max="360" class="w-full bg-cockpit-bg border border-cockpit-border rounded-lg px-3 py-2 text-sm text-white font-mono focus:border-sky-400 outline-none">
+                    </div>
+
+                    <!-- Q5: 2D Method Turn Selection -->
+                    <div class="bg-cockpit-card/50 border border-amber-500/30 rounded-xl p-3.5">
+                        <label class="block text-xs font-semibold text-amber-300 mb-2">5. 2D Method: Which turn gets the 90°/2d split?</label>
+                        <select id="ans-2d-turn" class="w-full bg-cockpit-bg border border-cockpit-border rounded-lg px-3 py-2 text-sm text-white font-mono focus:border-amber-400 outline-none">
+                            <option value="OUTBOUND_TURN">Outbound Turn (Turn 1 — after Fix)</option>
+                            <option value="INBOUND_TURN">Inbound Turn (Turn 2 — after Outbound)</option>
+                            <option value="NEITHER">Neither (Pure Crosswind / 0° Headwind)</option>
+                        </select>
+                    </div>
+
+                    <!-- Q6: 2D Cross-Leg Timing (2 x d seconds) -->
+                    <div class="bg-cockpit-card/50 border border-amber-500/30 rounded-xl p-3.5">
+                        <label class="block text-xs font-semibold text-amber-300 mb-2">6. 2D Cross-Leg Timing in Seconds (2d = 2 × drift)</label>
+                        <input type="number" id="ans-2d-sec" placeholder="e.g. 10" min="0" max="90" class="w-full bg-cockpit-bg border border-cockpit-border rounded-lg px-3 py-2 text-sm text-white font-mono focus:border-amber-400 outline-none">
+                    </div>
+                </div>
+
+                <!-- Check Answers Button & Feedback Panel -->
+                <div class="mt-5 flex flex-wrap items-center gap-3">
+                    <button onclick="checkQuizAnswers()" class="px-5 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs uppercase tracking-wider transition">
+                        Check Answers
+                    </button>
+                    <button onclick="loadQuizIntoSim()" class="px-4 py-2.5 rounded-xl bg-cockpit-card hover:bg-slate-700 text-sky-300 border border-cockpit-border font-semibold text-xs transition">
+                        Visualize This Scenario in Simulator
+                    </button>
+                </div>
+
+                <div id="quiz-feedback" class="hidden mt-4 p-4 rounded-xl border text-xs leading-relaxed"></div>
+            </div>
+        </div>
+
+    </main>
+
+    <script>
+        // =========================================================================
+        // STATE MANAGEMENT & AVIATION MATH ENGINE
+        // =========================================================================
+        const state = {
+            method: '3D',       // '3D' (Triple Drift) or '2D' (1d legs + 90° wind-adjusted roll-out & 2d timed cross-leg)
+            activeView: 'sim',  // 'sim', 'compare', 'quiz'
+            inboundCourse: 90,  // 001 - 360
+            aircraftHeading: 40,// 001 - 360
+            turnDirection: 'R', // 'R' (Standard) or 'L' (Non-Standard)
+            windDir: 180,       // Wind FROM direction (001 - 360)
+            windSpeed: 30,      // Knots (0 - 60)
+            tas: 120,           // True Airspeed in Knots (90 - 260)
+            animPlaying: true,
+            animSpeed: 1.0,     // 0.5x, 1.0x, 2.0x
+            animProgress: 0.0,  // 0.0 to 1.0 across the 5 flight phases
+            lastFrameTime: 0
+        };
+
+        // Quiz state
+        const quizState = {
+            inbound: 90,
+            heading: 40,
+            turn: 'R',
+            windDir: 180,
+            windSpd: 30,
+            tas: 120,
+            score: 0,
+            total: 0,
+            answered: false
+        };
+
+        // Utility: Normalize angle to [0, 360) for math
+        function norm360(deg) {
+            let d = deg % 360;
+            if (d < 0) d += 360;
+            return d;
+        }
+
+        function formatHdg(deg) {
+            let d = Math.round(norm360(deg));
+            if (d === 0) d = 360;
+            return String(d).padStart(3, '0') + '°';
+        }
+
+        // Utility: Signed shortest angular difference (target - current) in [-180, +180]
+        function signedAngleDiff(target, current) {
+            let diff = (target - current + 540) % 360 - 180;
+            return diff;
+        }
+
+        // Core Aviation Holding & Wind Correction Calculator
+        function calculateHoldingData(params = state) {
+            const inbdCrs = norm360(params.inboundCourse);
+            const outbdCrs = norm360(inbdCrs + 180);
+            const acftHdg = norm360(params.aircraftHeading);
+            const isRight = params.turnDirection === 'R';
+
+            // 1. Entry Calculation (ICAO / FAA Standard 70° / 110° Sector Rule)
+            const diffFromOutbd = signedAngleDiff(acftHdg, outbdCrs); // -180 to +180
+            let entryType = 'DIRECT';
+            let entrySector = 'Sector 3';
+
+            if (isRight) {
+                if (diffFromOutbd >= -110 && diffFromOutbd < 0) {
+                    entryType = 'PARALLEL';
+                    entrySector = 'Sector 1';
+                } else if (diffFromOutbd >= 0 && diffFromOutbd <= 70) {
+                    entryType = 'TEARDROP';
+                    entrySector = 'Sector 2';
+                } else {
+                    entryType = 'DIRECT';
+                    entrySector = 'Sector 3';
+                }
+            } else {
+                if (diffFromOutbd > 0 && diffFromOutbd <= 110) {
+                    entryType = 'PARALLEL';
+                    entrySector = 'Sector 1';
+                } else if (diffFromOutbd >= -70 && diffFromOutbd <= 0) {
+                    entryType = 'TEARDROP';
+                    entrySector = 'Sector 2';
+                } else {
+                    entryType = 'DIRECT';
+                    entrySector = 'Sector 3';
+                }
+            }
+
+            // 2. Wind Components on Inbound Leg
+            const windAngleRad = (params.windDir - inbdCrs) * Math.PI / 180;
+            // Headwind component on inbound leg (+ = headwind, - = tailwind)
+            const inbdHeadwind = Math.round(params.windSpeed * Math.cos(windAngleRad));
+            // Crosswind component on inbound leg (+ = wind from right, - = wind from left)
+            const inbdCrosswind = Math.round(params.windSpeed * Math.sin(windAngleRad));
+
+            // Max drift formula: (Wind Speed / TAS) * 60
+            const maxDrift = Math.round((params.windSpeed / params.tas) * 60);
+            // 1d (Inbound Wind Correction Angle): signed (+ means steer right, - means steer left)
+            const wca1dSigned = Math.round((inbdCrosswind / params.tas) * 60);
+            const d1 = Math.abs(wca1dSigned);
+            const d2Deg = d1 * 2;
+            const d2Seconds = d1 * 2; // 1° drift = 1 second -> 2d = 2 * d seconds
+            const d3 = d1 * 3;
+
+            // Inbound Heading (always 1d into the wind for both 3D and 2D methods)
+            const inboundHeading = norm360(inbdCrs + wca1dSigned);
+
+            // Outbound Heading:
+            // On the outbound leg (reciprocal course), the wind blows from the opposite relative side!
+            const outboundHeading3D = norm360(outbdCrs - 3 * wca1dSigned);
+            const outboundHeading2D = norm360(outbdCrs - 1 * wca1dSigned);
+            const outboundHeadingActive = params.method === '3D' ? outboundHeading3D : outboundHeading2D;
+
+            // 3. Outbound Timing Adjustment (1:00 base ± 1 sec per kt of headwind/tailwind on outbound leg)
+            const outbdHeadwind = -inbdHeadwind;
+            const timeAdjustSec = outbdHeadwind; // + = headwind on outbound (+seconds), - = tailwind (-seconds)
+            const outboundSeconds = Math.max(20, Math.min(120, 60 + timeAdjustSec));
+            const mins = Math.floor(outboundSeconds / 60);
+            const secs = outboundSeconds % 60;
+            const outboundTimeStr = `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+
+            // 4. 2D Method Specific Logic:
+            // Which 180° turn faces into the headwind?
+            // During the Outbound Turn (turning from inbdCrs to outbdCrs), the apex heading is perpOutTurn:
+            //   Right turn: inbdCrs + 90° | Left turn: inbdCrs - 90°
+            // During the Inbound Turn (turning from outbdCrs to inbdCrs), the apex heading is perpInTurn:
+            //   Right turn: outbdCrs + 90° | Left turn: outbdCrs - 90°
+            const crossLegOutTrack = norm360(inbdCrs + (isRight ? 90 : -90));
+            const crossLegInTrack  = norm360(outbdCrs + (isRight ? 90 : -90));
+
+            const outTurnHeadwind = Math.round(params.windSpeed * Math.cos((params.windDir - crossLegOutTrack) * Math.PI / 180));
+            const inTurnHeadwind  = Math.round(params.windSpeed * Math.cos((params.windDir - crossLegInTrack) * Math.PI / 180));
+
+            let headwindTurn2D = 'NEITHER';
+            let activeCrossTrack = crossLegInTrack;
+            if (inTurnHeadwind > 2) {
+                headwindTurn2D = 'INBOUND_TURN';
+                activeCrossTrack = crossLegInTrack;
+            } else if (outTurnHeadwind > 2) {
+                headwindTurn2D = 'OUTBOUND_TURN';
+                activeCrossTrack = crossLegOutTrack;
+            }
+
+            // Wind Correction Angle (drift) on the 90° Cross-Leg so the aircraft tracks 90° across the pattern:
+            // Crosswind component perpendicular to activeCrossTrack is along the inbound/outbound axis!
+            const crossLegWindAngleRad = (params.windDir - activeCrossTrack) * Math.PI / 180;
+            const crossLegCrosswind = params.windSpeed * Math.sin(crossLegWindAngleRad);
+            const crossLegWcaSigned = Math.round((crossLegCrosswind / params.tas) * 60);
+            const crossLegHeading2D = norm360(activeCrossTrack + crossLegWcaSigned);
+
+            // Teardrop entry heading
+            const teardropBase = norm360(outbdCrs + (isRight ? -30 : 30));
+            const teardropHdg = norm360(teardropBase - wca1dSigned);
+
+            return {
+                inbdCrs,
+                outbdCrs,
+                acftHdg,
+                isRight,
+                entryType,
+                entrySector,
+                inbdHeadwind,
+                outbdHeadwind,
+                inbdCrosswind,
+                maxDrift,
+                wca1dSigned,
+                d1,
+                d2Deg,
+                d2Seconds,
+                d3,
+                inboundHeading,
+                outboundHeading3D,
+                outboundHeading2D,
+                outboundHeadingActive,
+                timeAdjustSec,
+                outboundSeconds,
+                outboundTimeStr,
+                headwindTurn2D,
+                outTurnHeadwind,
+                inTurnHeadwind,
+                activeCrossTrack,
+                crossLegWcaSigned,
+                crossLegHeading2D,
+                teardropHdg
+            };
+        }
+
+        // =========================================================================
+        // UI SYNCHRONIZATION & EVENT HANDLERS
+        // =========================================================================
+        function bindDualInput(rangeId, numId, stateKey, min, max) {
+            const rangeEl = document.getElementById(rangeId);
+            const numEl = document.getElementById(numId);
+
+            rangeEl.addEventListener('input', (e) => {
+                const val = parseInt(e.target.value, 10);
+                state[stateKey] = val;
+                numEl.value = stateKey === 'windSpeed' || stateKey === 'tas' ? val : String(val).padStart(3, '0');
+                updateAll();
+            });
+
+            numEl.addEventListener('change', (e) => {
+                let val = parseInt(e.target.value, 10);
+                if (isNaN(val)) val = min;
+                val = Math.max(min, Math.min(max, val));
+                state[stateKey] = val;
+                rangeEl.value = val;
+                numEl.value = stateKey === 'windSpeed' || stateKey === 'tas' ? val : String(val).padStart(3, '0');
+                updateAll();
+            });
+        }
+
+        bindDualInput('range-inbound', 'num-inbound', 'inboundCourse', 1, 360);
+        bindDualInput('range-heading', 'num-heading', 'aircraftHeading', 1, 360);
+        bindDualInput('range-wind-dir', 'num-wind-dir', 'windDir', 1, 360);
+        bindDualInput('range-wind-spd', 'num-wind-spd', 'windSpeed', 0, 60);
+        bindDualInput('range-tas', 'num-tas', 'tas', 90, 260);
+
+        function setWindMethod(mode) {
+            state.method = mode;
+            const btn3d = document.getElementById('btn-mode-3d');
+            const btn2d = document.getElementById('btn-mode-2d');
+            const badge = document.getElementById('canvas-method-badge');
+
+            if (mode === '3D') {
+                btn3d.className = 'px-3 sm:px-4 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-all flex items-center gap-1.5 bg-sky-500 text-slate-950 shadow';
+                btn2d.className = 'px-3 sm:px-4 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-all flex items-center gap-1.5 text-slate-300 hover:text-white';
+                badge.className = 'px-2.5 py-1 rounded-lg text-xs font-mono font-bold bg-sky-500/20 text-sky-300 border border-sky-500/40';
+                badge.textContent = '3D METHOD ACTIVE (3d OUT / 1d IN)';
+            } else {
+                btn2d.className = 'px-3 sm:px-4 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-all flex items-center gap-1.5 bg-amber-500 text-slate-950 shadow';
+                btn3d.className = 'px-3 sm:px-4 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-all flex items-center gap-1.5 text-slate-300 hover:text-white';
+                badge.className = 'px-2.5 py-1 rounded-lg text-xs font-mono font-bold bg-amber-500/20 text-amber-300 border border-amber-500/40';
+                badge.textContent = '2D METHOD ACTIVE (1d LEGS + 90°/2d TURN)';
+            }
+            updateAll();
+        }
+
+        function cycleSimSpeed() {
+            const speeds = [0.5, 1.0, 2.0];
+            const nextIdx = (speeds.indexOf(state.animSpeed) + 1) % speeds.length;
+            state.animSpeed = speeds[nextIdx];
+            document.getElementById('btn-sim-speed').textContent = state.animSpeed.toFixed(1) + 'x';
+        }
+
+        function setTurnDirection(dir) {
+            state.turnDirection = dir;
+            const btnR = document.getElementById('btn-turn-right');
+            const btnL = document.getElementById('btn-turn-left');
+            if (dir === 'R') {
+                btnR.className = 'py-2 px-3 rounded-xl text-xs font-semibold border transition flex items-center justify-center gap-1.5 bg-sky-500/20 border-sky-400 text-sky-300';
+                btnL.className = 'py-2 px-3 rounded-xl text-xs font-semibold border border-cockpit-border bg-cockpit-bg text-slate-400 hover:text-white transition flex items-center justify-center gap-1.5';
+            } else {
+                btnL.className = 'py-2 px-3 rounded-xl text-xs font-semibold border transition flex items-center justify-center gap-1.5 bg-sky-500/20 border-sky-400 text-sky-300';
+                btnR.className = 'py-2 px-3 rounded-xl text-xs font-semibold border border-cockpit-border bg-cockpit-bg text-slate-400 hover:text-white transition flex items-center justify-center gap-1.5';
+            }
+            updateAll();
+        }
+
+        function setActiveView(viewName) {
+            state.activeView = viewName;
+            ['sim', 'compare', 'quiz'].forEach(v => {
+                document.getElementById(`view-${v}`).classList.toggle('hidden', v !== viewName);
+                const tabBtn = document.getElementById(`btn-tab-${v}`);
+                if (v === viewName) {
+                    tabBtn.className = 'px-3 py-1.5 rounded-lg text-xs font-semibold bg-cockpit-card text-sky-400 border border-cockpit-border/80 transition';
+                } else {
+                    tabBtn.className = 'px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-400 hover:text-white transition';
+                }
+            });
+            if (viewName === 'sim') {
+                resizeCanvas();
+                drawCanvas();
+            }
+        }
+
+        function randomizeScenario() {
+            state.inboundCourse = Math.floor(Math.random() * 36) * 10 || 360;
+            state.aircraftHeading = Math.floor(Math.random() * 36) * 10 || 360;
+            state.turnDirection = Math.random() > 0.35 ? 'R' : 'L';
+            state.windDir = Math.floor(Math.random() * 36) * 10 || 360;
+            state.windSpeed = (Math.floor(Math.random() * 7) + 2) * 5; // 10 to 40 kts
+            syncControlsFromState();
+            updateAll();
+        }
+
+        function syncControlsFromState() {
+            document.getElementById('range-inbound').value = state.inboundCourse;
+            document.getElementById('num-inbound').value = String(state.inboundCourse).padStart(3, '0');
+            document.getElementById('range-heading').value = state.aircraftHeading;
+            document.getElementById('num-heading').value = String(state.aircraftHeading).padStart(3, '0');
+            document.getElementById('range-wind-dir').value = state.windDir;
+            document.getElementById('num-wind-dir').value = String(state.windDir).padStart(3, '0');
+            document.getElementById('range-wind-spd').value = state.windSpeed;
+            document.getElementById('num-wind-spd').value = state.windSpeed;
+            document.getElementById('range-tas').value = state.tas;
+            document.getElementById('num-tas').value = state.tas;
+            setTurnDirection(state.turnDirection);
+        }
+
+        function toggleAnimation() {
+            state.animPlaying = !state.animPlaying;
+            document.getElementById('anim-icon').textContent = state.animPlaying ? '⏸' : '▶';
+            document.getElementById('anim-label').textContent = state.animPlaying ? 'Pause' : 'Play';
+        }
+
+        function jumpToPhase(phaseIdx) {
+            // Each of the 5 phases occupies 0.20 of animProgress
+            state.animProgress = phaseIdx * 0.20 + 0.10;
+            state.animPlaying = false;
+            document.getElementById('anim-icon').textContent = '▶';
+            document.getElementById('anim-label').textContent = 'Play';
+            updateAll();
+        }
+
+        // =========================================================================
+        // UPDATE TELEMETRY & DYNAMIC EXPLANATION PANEL
+        // =========================================================================
+        function updateAll() {
+            const data = calculateHoldingData(state);
+
+            // Wind Components Box
+            document.getElementById('badge-max-drift').textContent = `Max Drift: ${data.maxDrift}°`;
+            const xDir = data.inbdCrosswind > 0 ? 'R' : (data.inbdCrosswind < 0 ? 'L' : '');
+            document.getElementById('val-xwind').textContent = `${Math.abs(data.inbdCrosswind)} kt ${xDir}`;
+            const hLabel = data.inbdHeadwind > 0 ? `${data.inbdHeadwind} kt HW` : (data.inbdHeadwind < 0 ? `${Math.abs(data.inbdHeadwind)} kt TW` : '0 kt');
+            document.getElementById('val-hwind').textContent = hLabel;
+
+            const sign1d = data.wca1dSigned > 0 ? '+' : (data.wca1dSigned < 0 ? '−' : '');
+            document.getElementById('val-1d').textContent = `${sign1d}${data.d1}°`;
+            document.getElementById('lbl-1d').textContent = `${data.d1}°`;
+            document.getElementById('lbl-2d').textContent = `${data.d2Seconds}s`;
+            document.getElementById('lbl-3d').textContent = `${data.d3}°`;
+
+            // Top Telemetry Cards
+            const entryEl = document.getElementById('telemetry-entry');
+            entryEl.textContent = data.entryType;
+            document.getElementById('telemetry-sector').textContent = data.entrySector;
+
+            document.getElementById('telemetry-out-hdg').textContent = formatHdg(data.outboundHeadingActive);
+            const outMult = state.method === '3D' ? '3d' : '1d';
+            const outSign = -data.wca1dSigned > 0 ? '+' : (-data.wca1dSigned < 0 ? '−' : '±');
+            document.getElementById('telemetry-out-rule').textContent = `${formatHdg(data.outbdCrs)} ${outSign}${state.method === '3D' ? data.d3 : data.d1}° (${outMult})`;
+
+            document.getElementById('telemetry-out-time').textContent = data.outboundTimeStr;
+            const tSign = data.timeAdjustSec > 0 ? '+' : '';
+            document.getElementById('telemetry-time-note').textContent = `${tSign}${data.timeAdjustSec}s (${data.outbdHeadwind >= 0 ? 'HW' : 'TW'})`;
+
+            // 4th Telemetry Card: Inbound Heading in 3D mode, or 2D Cross-Leg Roll-Out & Timing in 2D mode
+            const lbl4 = document.getElementById('telemetry-4th-label');
+            const val4 = document.getElementById('telemetry-in-hdg');
+            const sub4 = document.getElementById('telemetry-in-rule');
+            if (state.method === '3D') {
+                lbl4.textContent = 'Inbound Heading';
+                val4.textContent = formatHdg(data.inboundHeading);
+                val4.className = 'text-base sm:text-lg font-mono font-bold text-emerald-400';
+                const inSign = data.wca1dSigned > 0 ? '+' : (data.wca1dSigned < 0 ? '−' : '±');
+                sub4.textContent = `${formatHdg(data.inbdCrs)} ${inSign}${data.d1}° (1d)`;
+            } else {
+                lbl4.textContent = '2D Cross-Leg (2d)';
+                if (data.headwindTurn2D !== 'NEITHER' && data.d2Seconds > 0) {
+                    val4.textContent = `${formatHdg(data.crossLegHeading2D)} • ${data.d2Seconds}s`;
+                    val4.className = 'text-sm sm:text-base font-mono font-bold text-amber-400';
+                    const cSign = data.crossLegWcaSigned >= 0 ? '+' : '−';
+                    sub4.textContent = `${formatHdg(data.activeCrossTrack)}${cSign}${Math.abs(data.crossLegWcaSigned)}° | Inbd ${formatHdg(data.inboundHeading)}`;
+                } else {
+                    val4.textContent = `0s (Inbd ${formatHdg(data.inboundHeading)})`;
+                    val4.className = 'text-sm sm:text-base font-mono font-bold text-emerald-400';
+                    sub4.textContent = 'Pure Crosswind (No 2d split)';
+                }
+            }
+
+            // Update Step-Through Buttons Subtitles
+            document.getElementById('step-sub-0').textContent = data.entryType;
+            document.getElementById('step-sub-1').textContent = (state.method === '2D' && data.headwindTurn2D === 'OUTBOUND_TURN')
+                ? `90°→${formatHdg(data.crossLegHeading2D)} (${data.d2Seconds}s)`
+                : 'Std 180° Turn';
+            document.getElementById('step-sub-2').textContent = `${formatHdg(data.outboundHeadingActive)} / ${data.outboundTimeStr}`;
+            document.getElementById('step-sub-3').textContent = (state.method === '2D' && data.headwindTurn2D === 'INBOUND_TURN')
+                ? `90°→${formatHdg(data.crossLegHeading2D)} (${data.d2Seconds}s)`
+                : 'Std 180° Turn';
+            document.getElementById('step-sub-4').textContent = `${formatHdg(data.inboundHeading)} (1d)`;
+
+            // Dynamic Explanation Card below Canvas
+            const expCard = document.getElementById('method-explanation-card');
+            if (state.method === '3D') {
+                expCard.className = 'bg-cockpit-panel border border-sky-500/30 rounded-2xl p-4 shadow-md';
+                expCard.innerHTML = `
+                    <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+                        <h3 class="text-sm font-bold text-sky-400 flex items-center gap-2">
+                            <span>📐</span> 3D Method Breakdown (Triple Drift)
+                        </h3>
+                        <span class="text-xs font-mono text-slate-400">1d = ${data.d1}° | 3d = ${data.d3}°</span>
+                    </div>
+                    <p class="text-xs text-slate-300 leading-relaxed">
+                        On the <strong>Outbound Leg</strong> (course ${formatHdg(data.outbdCrs)}), you apply <strong>triple drift (3d = ${data.d3}°)</strong> into the wind to fly heading <strong class="text-sky-400 font-mono">${formatHdg(data.outboundHeading3D)}</strong> for <strong class="text-amber-400 font-mono">${data.outboundTimeStr}</strong>. Both 180° turns are continuous Rate-1 turns, and on the <strong>Inbound Leg</strong> you fly <strong>1d (${data.d1}°)</strong> on heading <strong class="text-emerald-400 font-mono">${formatHdg(data.inboundHeading)}</strong>.
+                    </p>
+                `;
+            } else {
+                expCard.className = 'bg-cockpit-panel border border-amber-500/30 rounded-2xl p-4 shadow-md';
+                let turn2dText = '';
+                const cSign = data.crossLegWcaSigned >= 0 ? '+' : '−';
+                if (data.headwindTurn2D === 'INBOUND_TURN') {
+                    turn2dText = `Because the wind (${formatHdg(state.windDir)}) gives a <strong class="text-amber-400">${data.inTurnHeadwind} kt headwind</strong> during the <strong>Inbound Turn</strong>, split the turn: turn <strong>90°</strong> to roll out on wind-adjusted cross-leg heading <strong class="text-amber-400 font-mono">${formatHdg(data.crossLegHeading2D)}</strong> (${formatHdg(data.activeCrossTrack)} ${cSign} ${Math.abs(data.crossLegWcaSigned)}° WCA), hold straight for <strong class="text-amber-400 font-mono">2d = ${data.d2Seconds} seconds</strong> (2 × ${data.d1}° drift), then turn the final 90° onto inbound heading <strong class="text-emerald-400 font-mono">${formatHdg(data.inboundHeading)}</strong>.`;
+                } else if (data.headwindTurn2D === 'OUTBOUND_TURN') {
+                    turn2dText = `Because the wind (${formatHdg(state.windDir)}) gives a <strong class="text-amber-400">${data.outTurnHeadwind} kt headwind</strong> during the <strong>Outbound Turn</strong>, split the turn: turn <strong>90°</strong> to roll out on wind-adjusted cross-leg heading <strong class="text-amber-400 font-mono">${formatHdg(data.crossLegHeading2D)}</strong> (${formatHdg(data.activeCrossTrack)} ${cSign} ${Math.abs(data.crossLegWcaSigned)}° WCA), hold straight for <strong class="text-amber-400 font-mono">2d = ${data.d2Seconds} seconds</strong> (2 × ${data.d1}° drift), then turn the final 90° onto outbound heading <strong class="text-sky-400 font-mono">${formatHdg(data.outboundHeading2D)}</strong>.`;
+                } else {
+                    turn2dText = `With a pure crosswind along the holding axis (0° headwind component during turns), no <strong>90° / 2d</strong> turn split is needed.`;
+                }
+
+                expCard.innerHTML = `
+                    <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+                        <h3 class="text-sm font-bold text-amber-400 flex items-center gap-2">
+                            <span>🧭</span> 2D Method Breakdown (1d Legs + 90° Roll-Out & 2d Timing)
+                        </h3>
+                        <span class="text-xs font-mono text-slate-400">1d = ${data.d1}° | 2d = ${data.d2Seconds}s (2 × ${data.d1}°)</span>
+                    </div>
+                    <p class="text-xs text-slate-300 leading-relaxed">
+                        Both straight legs use only <strong>1d (${data.d1}°)</strong> WCA: fly <strong class="text-sky-400 font-mono">${formatHdg(data.outboundHeading2D)}</strong> outbound for <strong class="text-amber-400 font-mono">${data.outboundTimeStr}</strong> (1:00 ${data.timeAdjustSec >= 0 ? '+' : '−'} ${Math.abs(data.timeAdjustSec)}s for ${data.outbdHeadwind >= 0 ? 'headwind' : 'tailwind'}), and <strong class="text-emerald-400 font-mono">${formatHdg(data.inboundHeading)}</strong> inbound for 1:00. ${turn2dText}
+                    </p>
+                `;
+            }
+
+            updateHUDForPhase(data);
+            drawCanvas();
+        }
+
+        function updateHUDForPhase(data) {
+            const p = state.animProgress;
+            const phaseIdx = Math.min(4, Math.floor(p * 5));
+
+            // Highlight active phase button
+            for (let i = 0; i < 5; i++) {
+                const btn = document.getElementById(`step-btn-${i}`);
+                if (i === phaseIdx) {
+                    btn.className = 'phase-btn py-2 px-1.5 rounded-xl border border-sky-400 bg-sky-500/15 text-center transition shadow';
+                } else {
+                    btn.className = 'phase-btn py-2 px-1.5 rounded-xl border border-cockpit-border bg-cockpit-bg text-center transition hover:border-sky-400/50';
+                }
+            }
+
+            document.getElementById('phase-progress-pct').textContent = `${Math.round(p * 100)}%`;
+
+            const titleEl = document.getElementById('hud-phase-title');
+            const hdgEl = document.getElementById('hud-phase-hdg');
+            const descEl = document.getElementById('hud-phase-desc');
+
+            if (phaseIdx === 0) {
+                titleEl.textContent = `PHASE 1: ${data.entryType} ENTRY`;
+                titleEl.className = 'text-xs font-mono font-bold uppercase text-fuchsia-400';
+                if (data.entryType === 'DIRECT') {
+                    hdgEl.textContent = `HDG ${formatHdg(data.acftHdg)} → TURN`;
+                    descEl.textContent = `Aircraft arrives in Sector 3 (${data.entrySector}). Cross the fix and turn immediately ${data.isRight ? 'right' : 'left'} toward the outbound leg.`;
+                } else if (data.entryType === 'TEARDROP') {
+                    hdgEl.textContent = `HDG ${formatHdg(data.teardropHdg)}`;
+                    descEl.textContent = `Aircraft arrives in Sector 2 (${data.entrySector}). Cross the fix, fly 30° into the protected side (${formatHdg(data.teardropHdg)}) for 1:00, then turn ${data.isRight ? 'right' : 'left'} to intercept inbound.`;
+                } else {
+                    hdgEl.textContent = `HDG ${formatHdg(data.outboundHeading2D)}`;
+                    descEl.textContent = `Aircraft arrives in Sector 1 (${data.entrySector}). Cross the fix, parallel the inbound course outbound (${formatHdg(data.outboundHeading2D)}) for 1:00, then turn ${data.isRight ? 'left' : 'right'} (into protected side) to intercept inbound.`;
+                }
+            } else if (phaseIdx === 1) {
+                titleEl.textContent = 'PHASE 2: OUTBOUND TURN';
+                titleEl.className = 'text-xs font-mono font-bold uppercase text-sky-400';
+                if (state.method === '2D' && data.headwindTurn2D === 'OUTBOUND_TURN' && data.d2Seconds > 0) {
+                    const subT = (p - 0.20) / 0.20;
+                    if (subT < 0.33) {
+                        hdgEl.textContent = `STEP 1/3: TURN 90° → ${formatHdg(data.crossLegHeading2D)}`;
+                        descEl.textContent = `2D Headwind Turn (${data.outTurnHeadwind} kt HW): Turn 90° ${data.isRight ? 'right' : 'left'} to roll out onto wind-adjusted cross-leg heading ${formatHdg(data.crossLegHeading2D)}.`;
+                    } else if (subT < 0.67) {
+                        hdgEl.textContent = `STEP 2/3: HOLD ${formatHdg(data.crossLegHeading2D)} • 2d = ${data.d2Seconds}s`;
+                        descEl.textContent = `2D Timed Cross-Leg: Fly straight on heading ${formatHdg(data.crossLegHeading2D)} for 2d = ${data.d2Seconds} seconds (2 × ${data.d1}° drift) to offset headwind turn compression.`;
+                    } else {
+                        hdgEl.textContent = `STEP 3/3: TURN 90° → ${formatHdg(data.outboundHeading2D)}`;
+                        descEl.textContent = `Complete the final 90° ${data.isRight ? 'right' : 'left'} turn onto outbound heading ${formatHdg(data.outboundHeading2D)} (1d WCA).`;
+                    }
+                } else {
+                    hdgEl.textContent = `TURN 180° → ${formatHdg(data.outboundHeadingActive)}`;
+                    descEl.textContent = `Continuous Rate-1 (3°/sec) ${data.isRight ? 'right' : 'left'} turn onto outbound heading ${formatHdg(data.outboundHeadingActive)}. Start outbound timer abeam the fix or wings level.`;
+                }
+            } else if (phaseIdx === 2) {
+                titleEl.textContent = 'PHASE 3: OUTBOUND LEG';
+                titleEl.className = 'text-xs font-mono font-bold uppercase text-sky-400';
+                const multStr = state.method === '3D' ? `3d (${data.d3}°)` : `1d (${data.d1}°)`;
+                hdgEl.textContent = `HDG ${formatHdg(data.outboundHeadingActive)} • ${data.outboundTimeStr}`;
+                descEl.textContent = `${state.method} Method: Fly outbound heading ${formatHdg(data.outboundHeadingActive)} (${multStr} WCA) for ${data.outboundTimeStr} (1:00 ${data.timeAdjustSec >= 0 ? '+' : '−'} ${Math.abs(data.timeAdjustSec)}s).`;
+            } else if (phaseIdx === 3) {
+                titleEl.textContent = 'PHASE 4: INBOUND TURN';
+                titleEl.className = 'text-xs font-mono font-bold uppercase text-amber-400';
+                if (state.method === '2D' && data.headwindTurn2D === 'INBOUND_TURN' && data.d2Seconds > 0) {
+                    const subT = (p - 0.60) / 0.20;
+                    if (subT < 0.33) {
+                        hdgEl.textContent = `STEP 1/3: TURN 90° → ${formatHdg(data.crossLegHeading2D)}`;
+                        descEl.textContent = `2D Headwind Turn (${data.inTurnHeadwind} kt HW): Turn 90° ${data.isRight ? 'right' : 'left'} and roll out on wind-adjusted cross-leg heading ${formatHdg(data.crossLegHeading2D)}.`;
+                    } else if (subT < 0.67) {
+                        hdgEl.textContent = `STEP 2/3: HOLD ${formatHdg(data.crossLegHeading2D)} • 2d = ${data.d2Seconds}s`;
+                        descEl.textContent = `2D Timed Cross-Leg: Fly straight on heading ${formatHdg(data.crossLegHeading2D)} for 2d = ${data.d2Seconds} seconds (2 × ${data.d1}° drift) before turning inbound.`;
+                    } else {
+                        hdgEl.textContent = `STEP 3/3: TURN 90° → ${formatHdg(data.inboundHeading)}`;
+                        descEl.textContent = `Complete the final 90° ${data.isRight ? 'right' : 'left'} turn onto inbound heading ${formatHdg(data.inboundHeading)} (1d WCA) to track ${formatHdg(data.inbdCrs)}.`;
+                    }
+                } else {
+                    hdgEl.textContent = `TURN 180° → ${formatHdg(data.inboundHeading)}`;
+                    descEl.textContent = `Continuous Rate-1 ${data.isRight ? 'right' : 'left'} turn back to intercept the ${formatHdg(data.inbdCrs)} inbound course (target heading ${formatHdg(data.inboundHeading)}).`;
+                }
+            } else {
+                titleEl.textContent = 'PHASE 5: INBOUND LEG';
+                titleEl.className = 'text-xs font-mono font-bold uppercase text-emerald-400';
+                hdgEl.textContent = `HDG ${formatHdg(data.inboundHeading)} (1d)`;
+                descEl.textContent = `Track ${formatHdg(data.inbdCrs)} inbound to the holding fix for 1:00 by holding 1d (${data.d1}°) wind correction angle on heading ${formatHdg(data.inboundHeading)}.`;
+            }
+        }
+
+        // =========================================================================
+        // HIGH-DPI HTML5 CANVAS RENDERING ENGINE (NORTH-UP TACTICAL HSI)
+        // =========================================================================
+        const canvas = document.getElementById('hsiCanvas');
+        const ctx = canvas.getContext('2d');
+
+        function resizeCanvas() {
+            const wrapper = document.getElementById('canvas-wrapper');
+            if (!wrapper) return;
+            const rect = wrapper.getBoundingClientRect();
+            const dpr = window.devicePixelRatio || 1;
+            canvas.width = rect.width * dpr;
+            canvas.height = rect.height * dpr;
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        }
+
+        window.addEventListener('resize', () => {
+            resizeCanvas();
+            drawCanvas();
+        });
+
+        // Convert aviation heading (0° = North/Up, 90° = East/Right) to canvas math angle (radians)
+        function hdgToRad(hdg) {
+            return (hdg - 90) * Math.PI / 180;
+        }
+
+        function drawArrow(ctx, fromX, fromY, toX, toY, color, width = 2, headLen = 9) {
+            const angle = Math.atan2(toY - fromY, toX - fromX);
+            ctx.save();
+            ctx.strokeStyle = color;
+            ctx.fillStyle = color;
+            ctx.lineWidth = width;
+            ctx.beginPath();
+            ctx.moveTo(fromX, fromY);
+            ctx.lineTo(toX, toY);
+            ctx.stroke();
+
+            ctx.beginPath();
+            ctx.moveTo(toX, toY);
+            ctx.lineTo(toX - headLen * Math.cos(angle - Math.PI / 6), toY - headLen * Math.sin(angle - Math.PI / 6));
+            ctx.lineTo(toX - headLen * Math.cos(angle + Math.PI / 6), toY - headLen * Math.sin(angle + Math.PI / 6));
+            ctx.closePath();
+            ctx.fill();
+            ctx.restore();
+        }
+
+        function drawAircraftIcon(ctx, x, y, hdgDeg, color = '#38bdf8') {
+            ctx.save();
+            ctx.translate(x, y);
+            ctx.rotate(hdgDeg * Math.PI / 180);
+
+            // Glow
+            ctx.shadowColor = color;
+            ctx.shadowBlur = 10;
+
+            ctx.fillStyle = color;
+            ctx.strokeStyle = '#090d16';
+            ctx.lineWidth = 1.5;
+
+            // Crisp Avionics Airplane Silhouette (pointing UP at 0 deg)
+            ctx.beginPath();
+            ctx.moveTo(0, -13);      // Nose
+            ctx.lineTo(3, -5);
+            ctx.lineTo(14, 2);       // Right wingtip
+            ctx.lineTo(14, 5);
+            ctx.lineTo(3, 2);
+            ctx.lineTo(2.5, 9);
+            ctx.lineTo(6, 12);       // Right stabilizer
+            ctx.lineTo(6, 14);
+            ctx.lineTo(0, 12);
+            ctx.lineTo(-6, 14);      // Left stabilizer
+            ctx.lineTo(-6, 12);
+            ctx.lineTo(-2.5, 9);
+            ctx.lineTo(-3, 2);
+            ctx.lineTo(-14, 5);      // Left wingtip
+            ctx.lineTo(-14, 2);
+            ctx.lineTo(-3, -5);
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+            ctx.restore();
+        }
+
+        function drawCanvas() {
+            const wrapper = document.getElementById('canvas-wrapper');
+            if (!wrapper) return;
+            const W = wrapper.clientWidth;
+            const H = wrapper.clientHeight;
+            if (W === 0 || H === 0) return;
+
+            const data = calculateHoldingData(state);
+            ctx.clearRect(0, 0, W, H);
+
+            // Background Subtle Radar Grid
+            ctx.strokeStyle = 'rgba(43, 56, 78, 0.25)';
+            ctx.lineWidth = 1;
+            const gridStep = 40;
+            for (let gx = (W / 2) % gridStep; gx < W; gx += gridStep) {
+                ctx.beginPath(); ctx.moveTo(gx, 0); ctx.lineTo(gx, H); ctx.stroke();
+            }
+            for (let gy = (H / 2) % gridStep; gy < H; gy += gridStep) {
+                ctx.beginPath(); ctx.moveTo(0, gy); ctx.lineTo(W, gy); ctx.stroke();
+            }
+
+            // Outer Compass Rose Ring centered directly on the Holding Fix
+            const cx = W * 0.5;
+            const cy = H * 0.48;
+            const roseR = Math.min(W, H) * 0.41;
+
+            // Anchor Holding Fix directly at the exact geometric center of the CDI
+            const fixX = cx;
+            const fixY = cy;
+
+            ctx.save();
+            ctx.strokeStyle = 'rgba(56, 189, 248, 0.25)';
+            ctx.lineWidth = 1.5;
+            ctx.beginPath();
+            ctx.arc(cx, cy, roseR, 0, Math.PI * 2);
+            ctx.stroke();
+
+            // Inner CDI Range Ring (50% radius)
+            ctx.strokeStyle = 'rgba(148, 163, 184, 0.12)';
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            ctx.arc(cx, cy, roseR * 0.52, 0, Math.PI * 2);
+            ctx.stroke();
+
+            // Compass Ticks & Cardinal Labels radiating around the central Fix
+            ctx.font = '600 10px "JetBrains Mono", monospace';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            for (let deg = 0; deg < 360; deg += 10) {
+                const rad = hdgToRad(deg);
+                const isMajor = deg % 30 === 0;
+                const innerR = roseR - (isMajor ? 10 : 5);
+                ctx.strokeStyle = isMajor ? 'rgba(148, 163, 184, 0.65)' : 'rgba(148, 163, 184, 0.25)';
+                ctx.beginPath();
+                ctx.moveTo(cx + innerR * Math.cos(rad), cy + innerR * Math.sin(rad));
+                ctx.lineTo(cx + roseR * Math.cos(rad), cy + roseR * Math.sin(rad));
+                ctx.stroke();
+
+                if (isMajor) {
+                    const labelR = roseR + 13;
+                    let txt = String(deg === 0 ? 360 : deg).padStart(3, '0');
+                    if (deg === 0) txt = 'N';
+                    else if (deg === 90) txt = 'E';
+                    else if (deg === 180) txt = 'S';
+                    else if (deg === 270) txt = 'W';
+                    ctx.fillStyle = deg === 0 ? '#38bdf8' : '#64748b';
+                    ctx.fillText(txt, cx + labelR * Math.cos(rad), cy + labelR * Math.sin(rad));
+                }
+            }
+            ctx.restore();
+
+            // Dynamic Auto-Scaling so the entire holding pattern, wind crab, and 2D split turn
+            // fit comfortably inside the CDI compass ring (max reach <= 0.84 * roseR)
+            const timeFactor = Math.max(1.0, data.outboundSeconds / 60);
+            const crabFactor = state.method === '3D' ? Math.min(0.35, (data.d3 * Math.PI) / 180) : 0;
+            const splitExtra = (state.method === '2D' && data.headwindTurn2D !== 'NEITHER' && data.d2Seconds > 0)
+                ? Math.min(0.22, data.d2Seconds * 0.004)
+                : 0;
+
+            const baseLegLen = roseR * 0.56;
+            const baseTurnRadius = roseR * 0.17;
+            // Radial reach from center fix to farthest turn apex
+            const rawMaxReach = Math.hypot(
+                baseLegLen * timeFactor + baseTurnRadius * 1.25,
+                baseTurnRadius * 2 + baseLegLen * timeFactor * Math.sin(crabFactor) + roseR * splitExtra
+            );
+            const fitScale = Math.min(1.0, (roseR * 0.84) / Math.max(1, rawMaxReach));
+
+            const legLen = baseLegLen * fitScale;
+            const turnRadius = baseTurnRadius * fitScale;
+            const inbdRad = hdgToRad(data.inbdCrs);
+            const outbdRad = hdgToRad(data.outbdCrs);
+
+            // 1. Draw Entry Sector Wedges radiating from the Central Fix (if toggled on)
+            if (document.getElementById('chk-sectors').checked) {
+                const secR = roseR * 0.94;
+                const pStart = data.isRight ? hdgToRad(data.outbdCrs - 110) : hdgToRad(data.outbdCrs);
+                const pEnd   = data.isRight ? hdgToRad(data.outbdCrs) : hdgToRad(data.outbdCrs + 110);
+
+                const tStart = data.isRight ? hdgToRad(data.outbdCrs) : hdgToRad(data.outbdCrs - 70);
+                const tEnd   = data.isRight ? hdgToRad(data.outbdCrs + 70) : hdgToRad(data.outbdCrs);
+
+                // Parallel Sector (Sector 1)
+                ctx.fillStyle = data.entryType === 'PARALLEL' ? 'rgba(232, 121, 249, 0.13)' : 'rgba(148, 163, 184, 0.03)';
+                ctx.beginPath();
+                ctx.moveTo(fixX, fixY);
+                ctx.arc(fixX, fixY, secR, pStart, pEnd);
+                ctx.closePath();
+                ctx.fill();
+
+                // Teardrop Sector (Sector 2)
+                ctx.fillStyle = data.entryType === 'TEARDROP' ? 'rgba(232, 121, 249, 0.13)' : 'rgba(148, 163, 184, 0.05)';
+                ctx.beginPath();
+                ctx.moveTo(fixX, fixY);
+                ctx.arc(fixX, fixY, secR, tStart, tEnd);
+                ctx.closePath();
+                ctx.fill();
+
+                // Sector Dividing Lines
+                ctx.strokeStyle = 'rgba(148, 163, 184, 0.35)';
+                ctx.setLineDash([4, 4]);
+                ctx.lineWidth = 1;
+                [pStart, pEnd, tStart, tEnd].forEach(ang => {
+                    ctx.beginPath();
+                    ctx.moveTo(fixX, fixY);
+                    ctx.lineTo(fixX + secR * Math.cos(ang), fixY + secR * Math.sin(ang));
+                    ctx.stroke();
+                });
+                ctx.setLineDash([]);
+            }
+
+            // 1B. Draw OBS Course Axis Line across the CDI & Lateral Deviation Dots at Center Fix
+            const perpAngle = inbdRad + (data.isRight ? Math.PI / 2 : -Math.PI / 2);
+            ctx.save();
+            // OBS Course Pointer Line (Inbound Course through the CDI center)
+            ctx.strokeStyle = 'rgba(52, 211, 153, 0.32)';
+            ctx.lineWidth = 1.5;
+            ctx.beginPath();
+            ctx.moveTo(fixX - roseR * 0.96 * Math.cos(inbdRad), fixY - roseR * 0.96 * Math.sin(inbdRad));
+            ctx.lineTo(fixX + roseR * 0.96 * Math.cos(inbdRad), fixY + roseR * 0.96 * Math.sin(inbdRad));
+            ctx.stroke();
+
+            // OBS Course Head Triangle on Outer Compass Ring (Inbound Course)
+            const obsTipX = fixX + (roseR - 2) * Math.cos(inbdRad);
+            const obsTipY = fixY + (roseR - 2) * Math.sin(inbdRad);
+            drawArrow(
+                ctx,
+                fixX + (roseR - 18) * Math.cos(inbdRad),
+                fixY + (roseR - 18) * Math.sin(inbdRad),
+                obsTipX,
+                obsTipY,
+                '#34d399',
+                2.5,
+                8
+            );
+
+            // CDI 2-Dot Lateral Deviation Scale (Left & Right of Central Fix)
+            const dotSpacing = turnRadius * 0.5;
+            for (let d = -2; d <= 2; d++) {
+                if (d === 0) continue;
+                const dotX = fixX + (d * dotSpacing) * Math.cos(perpAngle);
+                const dotY = fixY + (d * dotSpacing) * Math.sin(perpAngle);
+                ctx.fillStyle = 'rgba(248, 250, 252, 0.55)';
+                ctx.beginPath();
+                ctx.arc(dotX, dotY, 2, 0, Math.PI * 2);
+                ctx.fill();
+            }
+            ctx.restore();
+
+            // 2. Compute Racetrack Geometry (Protected Side) anchored to Central Fix
+            const abeamOutX = fixX + (turnRadius * 2) * Math.cos(perpAngle);
+            const abeamOutY = fixY + (turnRadius * 2) * Math.sin(perpAngle);
+
+            const inbdStartX = fixX - legLen * Math.cos(inbdRad);
+            const inbdStartY = fixY - legLen * Math.sin(inbdRad);
+
+            const outbdEndX = abeamOutX + legLen * Math.cos(outbdRad);
+            const outbdEndY = abeamOutY + legLen * Math.sin(outbdRad);
+
+            // Draw No-Wind Reference Racetrack (Dashed Slate)
+            if (document.getElementById('chk-wind-track').checked) {
+                ctx.save();
+                ctx.strokeStyle = 'rgba(148, 163, 184, 0.35)';
+                ctx.setLineDash([5, 5]);
+                ctx.lineWidth = 1.5;
+
+                // Outbound turn arc
+                const c1x = (fixX + abeamOutX) / 2;
+                const c1y = (fixY + abeamOutY) / 2;
+                ctx.beginPath();
+                ctx.arc(c1x, c1y, turnRadius, perpAngle + Math.PI, perpAngle, !data.isRight);
+                ctx.stroke();
+
+                // Outbound straight
+                ctx.beginPath();
+                ctx.moveTo(abeamOutX, abeamOutY);
+                ctx.lineTo(outbdEndX, outbdEndY);
+                ctx.stroke();
+
+                // Inbound turn arc
+                const c2x = (inbdStartX + outbdEndX) / 2;
+                const c2y = (inbdStartY + outbdEndY) / 2;
+                ctx.beginPath();
+                ctx.arc(c2x, c2y, turnRadius, perpAngle, perpAngle + Math.PI, !data.isRight);
+                ctx.stroke();
+
+                ctx.restore();
+            }
+
+            // 3. Draw Active Wind-Corrected Holding Pattern (3D vs 2D Visual Geometry)
+            const timedLegLen = legLen * (data.outboundSeconds / 60);
+
+            const visualCrabOffset = state.method === '3D'
+                ? (-data.wca1dSigned * 0.65) * Math.PI / 180
+                : 0;
+            const visualOutLegAngle = outbdRad + visualCrabOffset;
+
+            const is2DOutSplit = (state.method === '2D' && data.headwindTurn2D === 'OUTBOUND_TURN' && data.d2Seconds > 0);
+            const is2DInSplit  = (state.method === '2D' && data.headwindTurn2D === 'INBOUND_TURN' && data.d2Seconds > 0);
+
+            // Visual length of the 2d straight cross-leg segment (proportional to d2Seconds & fitScale)
+            const splitCrossLen = Math.min(turnRadius * 1.15, Math.max(16 * fitScale, data.d2Seconds * 1.45 * fitScale));
+            const subR = turnRadius * 0.62;
+
+            // Compute Outbound Start & End coordinates
+            let corrOutStartX = abeamOutX;
+            let corrOutStartY = abeamOutY;
+            if (is2DOutSplit) {
+                const totalWidth = subR * 2 + splitCrossLen;
+                corrOutStartX = fixX + totalWidth * Math.cos(perpAngle);
+                corrOutStartY = fixY + totalWidth * Math.sin(perpAngle);
+            }
+
+            const corrOutEndX = corrOutStartX + timedLegLen * Math.cos(visualOutLegAngle);
+            const corrOutEndY = corrOutStartY + timedLegLen * Math.sin(visualOutLegAngle);
+
+            // --- DRAW PHASE 2: OUTBOUND TURN ---
+            const c1x = (fixX + corrOutStartX) / 2;
+            const c1y = (fixY + corrOutStartY) / 2;
+            let outSplitP1 = { x: 0, y: 0 }, outSplitP2 = { x: 0, y: 0 };
+            let outArc1Center = { x: 0, y: 0 }, outArc2Center = { x: 0, y: 0 };
+
+            if (is2DOutSplit) {
+                outArc1Center = {
+                    x: fixX + subR * Math.cos(perpAngle),
+                    y: fixY + subR * Math.sin(perpAngle)
+                };
+                outSplitP1 = {
+                    x: outArc1Center.x + subR * Math.cos(inbdRad),
+                    y: outArc1Center.y + subR * Math.sin(inbdRad)
+                };
+                outSplitP2 = {
+                    x: outSplitP1.x + splitCrossLen * Math.cos(perpAngle),
+                    y: outSplitP1.y + splitCrossLen * Math.sin(perpAngle)
+                };
+                outArc2Center = {
+                    x: outSplitP2.x + subR * Math.cos(outbdRad),
+                    y: outSplitP2.y + subR * Math.sin(outbdRad)
+                };
+
+                ctx.save();
+                ctx.strokeStyle = '#38bdf8';
+                ctx.lineWidth = 2.5;
+                ctx.beginPath();
+                ctx.arc(outArc1Center.x, outArc1Center.y, subR, perpAngle + Math.PI, inbdRad, !data.isRight);
+                ctx.stroke();
+
+                ctx.strokeStyle = '#fbbf24';
+                ctx.lineWidth = 4;
+                ctx.shadowColor = '#fbbf24';
+                ctx.shadowBlur = 10;
+                ctx.beginPath();
+                ctx.moveTo(outSplitP1.x, outSplitP1.y);
+                ctx.lineTo(outSplitP2.x, outSplitP2.y);
+                ctx.stroke();
+                ctx.shadowBlur = 0;
+
+                ctx.strokeStyle = '#38bdf8';
+                ctx.lineWidth = 2.5;
+                ctx.beginPath();
+                ctx.arc(outArc2Center.x, outArc2Center.y, subR, inbdRad, perpAngle, !data.isRight);
+                ctx.stroke();
+                ctx.restore();
+            } else {
+                ctx.save();
+                ctx.strokeStyle = '#38bdf8';
+                ctx.lineWidth = 2.5;
+                ctx.beginPath();
+                ctx.arc(c1x, c1y, turnRadius, perpAngle + Math.PI, perpAngle, !data.isRight);
+                ctx.stroke();
+                ctx.restore();
+            }
+
+            // --- DRAW PHASE 3: OUTBOUND LEG (Sky Blue) ---
+            ctx.save();
+            ctx.strokeStyle = '#38bdf8';
+            ctx.lineWidth = 2.5;
+            ctx.beginPath();
+            ctx.moveTo(corrOutStartX, corrOutStartY);
+            ctx.lineTo(corrOutEndX, corrOutEndY);
+            ctx.stroke();
+            ctx.restore();
+
+            // --- DRAW PHASE 4: INBOUND TURN ---
+            const turnCtrlX = ((corrOutEndX + inbdStartX) / 2) + (turnRadius * 1.35) * Math.cos(outbdRad);
+            const turnCtrlY = ((corrOutEndY + inbdStartY) / 2) + (turnRadius * 1.35) * Math.sin(outbdRad);
+            let inSplitP1 = { x: 0, y: 0 }, inSplitP2 = { x: 0, y: 0 };
+            let inArc1Center = { x: 0, y: 0 }, inArc2Center = { x: 0, y: 0 };
+
+            if (is2DInSplit) {
+                const widthIn = Math.hypot(corrOutEndX - inbdStartX, corrOutEndY - inbdStartY);
+                const rIn = Math.min(subR, widthIn * 0.32);
+                const crossInLen = Math.max(12 * fitScale, widthIn - 2 * rIn);
+
+                inArc1Center = {
+                    x: corrOutEndX - rIn * Math.cos(perpAngle),
+                    y: corrOutEndY - rIn * Math.sin(perpAngle)
+                };
+                inSplitP1 = {
+                    x: inArc1Center.x + rIn * Math.cos(outbdRad),
+                    y: inArc1Center.y + rIn * Math.sin(outbdRad)
+                };
+                inSplitP2 = {
+                    x: inSplitP1.x - crossInLen * Math.cos(perpAngle),
+                    y: inSplitP1.y - crossInLen * Math.sin(perpAngle)
+                };
+                inArc2Center = {
+                    x: inbdStartX + rIn * Math.cos(perpAngle),
+                    y: inbdStartY + rIn * Math.sin(perpAngle)
+                };
+
+                ctx.save();
+                ctx.strokeStyle = '#38bdf8';
+                ctx.lineWidth = 2.5;
+                ctx.beginPath();
+                ctx.arc(inArc1Center.x, inArc1Center.y, rIn, perpAngle, outbdRad, !data.isRight);
+                ctx.stroke();
+
+                ctx.strokeStyle = '#fbbf24';
+                ctx.lineWidth = 4;
+                ctx.shadowColor = '#fbbf24';
+                ctx.shadowBlur = 10;
+                ctx.beginPath();
+                ctx.moveTo(inSplitP1.x, inSplitP1.y);
+                ctx.lineTo(inSplitP2.x, inSplitP2.y);
+                ctx.stroke();
+                ctx.shadowBlur = 0;
+
+                ctx.strokeStyle = '#38bdf8';
+                ctx.lineWidth = 2.5;
+                ctx.beginPath();
+                ctx.arc(inArc2Center.x, inArc2Center.y, rIn, outbdRad, perpAngle + Math.PI, !data.isRight);
+                ctx.stroke();
+                ctx.restore();
+            } else {
+                ctx.save();
+                ctx.strokeStyle = '#38bdf8';
+                ctx.lineWidth = 2.5;
+                ctx.beginPath();
+                ctx.moveTo(corrOutEndX, corrOutEndY);
+                ctx.quadraticCurveTo(turnCtrlX, turnCtrlY, inbdStartX, inbdStartY);
+                ctx.stroke();
+                ctx.restore();
+            }
+
+            // --- DRAW PHASE 5: INBOUND LEG (Emerald Green - Terminates at Central Fix) ---
+            drawArrow(ctx, inbdStartX, inbdStartY, fixX, fixY, '#34d399', 3, 10);
+
+            // Callout Label Badge for 2D Cross-Leg Roll-Out & Timing on Canvas
+            if (is2DInSplit || is2DOutSplit) {
+                const midX = is2DInSplit ? (inSplitP1.x + inSplitP2.x) / 2 : (outSplitP1.x + outSplitP2.x) / 2;
+                const midY = is2DInSplit ? (inSplitP1.y + inSplitP2.y) / 2 : (outSplitP1.y + outSplitP2.y) / 2;
+                const offsetDir = is2DInSplit ? outbdRad : inbdRad;
+                const badgeX = midX + 22 * Math.cos(offsetDir);
+                const badgeY = midY + 22 * Math.sin(offsetDir);
+
+                const badgeTxt = `90° HDG ${formatHdg(data.crossLegHeading2D)} | 2d=${data.d2Seconds}s`;
+                ctx.save();
+                ctx.font = 'bold 10px "JetBrains Mono", monospace';
+                const txtW = ctx.measureText(badgeTxt).width + 14;
+                ctx.fillStyle = 'rgba(9, 13, 22, 0.92)';
+                ctx.strokeStyle = '#fbbf24';
+                ctx.lineWidth = 1.2;
+                ctx.beginPath();
+                ctx.roundRect(badgeX - txtW / 2, badgeY - 11, txtW, 22, 6);
+                ctx.fill();
+                ctx.stroke();
+                ctx.fillStyle = '#fbbf24';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText(badgeTxt, badgeX, badgeY);
+                ctx.restore();
+            }
+
+            // 4. Draw Entry Approach Path (Magenta/Fuchsia) converging on Central Fix
+            const approachFromRad = hdgToRad(data.acftHdg + 180);
+            const entryStartX = fixX + (roseR * 0.88) * Math.cos(approachFromRad);
+            const entryStartY = fixY + (roseR * 0.88) * Math.sin(approachFromRad);
+
+            drawArrow(ctx, entryStartX, entryStartY, fixX, fixY, '#e879f9', 2, 8);
+
+            // Teardrop / Parallel Entry Dashed Path Preview
+            let entryTurnX = fixX, entryTurnY = fixY;
+            if (data.entryType === 'TEARDROP') {
+                const tdRad = hdgToRad(data.teardropHdg);
+                entryTurnX = fixX + (legLen * 0.85) * Math.cos(tdRad);
+                entryTurnY = fixY + (legLen * 0.85) * Math.sin(tdRad);
+                ctx.save();
+                ctx.strokeStyle = 'rgba(232, 121, 249, 0.7)';
+                ctx.setLineDash([4, 3]);
+                ctx.lineWidth = 1.8;
+                ctx.beginPath();
+                ctx.moveTo(fixX, fixY);
+                ctx.lineTo(entryTurnX, entryTurnY);
+                ctx.quadraticCurveTo(
+                    entryTurnX + turnRadius * Math.cos(perpAngle),
+                    entryTurnY + turnRadius * Math.sin(perpAngle),
+                    inbdStartX, inbdStartY
+                );
+                ctx.stroke();
+                ctx.restore();
+            } else if (data.entryType === 'PARALLEL') {
+                const nonHoldPerp = perpAngle + Math.PI;
+                const parStartX = fixX + (turnRadius * 0.8) * Math.cos(nonHoldPerp);
+                const parStartY = fixY + (turnRadius * 0.8) * Math.sin(nonHoldPerp);
+                entryTurnX = parStartX + (legLen * 0.85) * Math.cos(outbdRad);
+                entryTurnY = parStartY + (legLen * 0.85) * Math.sin(outbdRad);
+                ctx.save();
+                ctx.strokeStyle = 'rgba(232, 121, 249, 0.7)';
+                ctx.setLineDash([4, 3]);
+                ctx.lineWidth = 1.8;
+                ctx.beginPath();
+                ctx.moveTo(fixX, fixY);
+                ctx.lineTo(parStartX, parStartY);
+                ctx.lineTo(entryTurnX, entryTurnY);
+                ctx.quadraticCurveTo(
+                    entryTurnX + turnRadius * 1.4 * Math.cos(perpAngle),
+                    entryTurnY + turnRadius * 1.4 * Math.sin(perpAngle),
+                    inbdStartX, inbdStartY
+                );
+                ctx.stroke();
+                ctx.restore();
+            }
+
+            // 5. Draw Wind Vector Arrow Indicator (Top Left of Canvas)
+            if (state.windSpeed > 0) {
+                const wx = 48;
+                const wy = 48;
+                const wLen = 22;
+                const wBlowRad = hdgToRad(state.windDir + 180);
+                const x1 = wx - (wLen / 2) * Math.cos(wBlowRad);
+                const y1 = wy - (wLen / 2) * Math.sin(wBlowRad);
+                const x2 = wx + (wLen / 2) * Math.cos(wBlowRad);
+                const y2 = wy + (wLen / 2) * Math.sin(wBlowRad);
+
+                ctx.save();
+                ctx.fillStyle = 'rgba(17, 24, 39, 0.85)';
+                ctx.strokeStyle = 'rgba(251, 191, 36, 0.4)';
+                ctx.lineWidth = 1;
+                ctx.beginPath();
+                ctx.arc(wx, wy, 24, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.stroke();
+
+                drawArrow(ctx, x1, y1, x2, y2, '#fbbf24', 2.5, 7);
+
+                ctx.fillStyle = '#fbbf24';
+                ctx.font = 'bold 10px "JetBrains Mono", monospace';
+                ctx.textAlign = 'center';
+                ctx.fillText(`${formatHdg(state.windDir)}/${state.windSpeed}KT`, wx, wy + 34);
+                ctx.restore();
+            }
+
+            // 6. Compute Animated Aircraft Position & Heading along the 5 Phases
+            const p = state.animProgress;
+            let acX = fixX, acY = fixY, acHdg = data.inbdCrs, acColor = '#38bdf8';
+
+            if (p < 0.20) {
+                const t = p / 0.20;
+                acX = entryStartX + (fixX - entryStartX) * t;
+                acY = entryStartY + (fixY - entryStartY) * t;
+                acHdg = data.acftHdg;
+                acColor = '#e879f9';
+            } else if (p < 0.40) {
+                const t = (p - 0.20) / 0.20;
+                if (is2DOutSplit) {
+                    if (t < 0.33) {
+                        const st = t / 0.33;
+                        const ang = (perpAngle + Math.PI) + (data.isRight ? Math.PI / 2 : -Math.PI / 2) * st;
+                        acX = outArc1Center.x + subR * Math.cos(ang);
+                        acY = outArc1Center.y + subR * Math.sin(ang);
+                        acHdg = norm360(data.inbdCrs + (data.isRight ? 90 : -90) * st);
+                        acColor = '#38bdf8';
+                    } else if (t < 0.67) {
+                        const st = (t - 0.33) / 0.34;
+                        acX = outSplitP1.x + (outSplitP2.x - outSplitP1.x) * st;
+                        acY = outSplitP1.y + (outSplitP2.y - outSplitP1.y) * st;
+                        acHdg = data.crossLegHeading2D;
+                        acColor = '#fbbf24';
+                    } else {
+                        const st = (t - 0.67) / 0.33;
+                        const ang = inbdRad + (data.isRight ? Math.PI / 2 : -Math.PI / 2) * st;
+                        acX = outArc2Center.x + subR * Math.cos(ang);
+                        acY = outArc2Center.y + subR * Math.sin(ang);
+                        acHdg = norm360(data.crossLegHeading2D + (data.isRight ? 90 : -90) * st);
+                        acColor = '#38bdf8';
+                    }
+                } else {
+                    const startAng = perpAngle + Math.PI;
+                    const sweep = data.isRight ? Math.PI : -Math.PI;
+                    const curAng = startAng + sweep * t;
+                    acX = c1x + turnRadius * Math.cos(curAng);
+                    acY = c1y + turnRadius * Math.sin(curAng);
+                    acHdg = norm360(data.inbdCrs + (data.isRight ? 180 : -180) * t);
+                    acColor = '#38bdf8';
+                }
+            } else if (p < 0.60) {
+                const t = (p - 0.40) / 0.20;
+                acX = corrOutStartX + (corrOutEndX - corrOutStartX) * t;
+                acY = corrOutStartY + (corrOutEndY - corrOutStartY) * t;
+                acHdg = data.outboundHeadingActive;
+                acColor = '#38bdf8';
+            } else if (p < 0.80) {
+                const t = (p - 0.60) / 0.20;
+                if (is2DInSplit) {
+                    const widthIn = Math.hypot(corrOutEndX - inbdStartX, corrOutEndY - inbdStartY);
+                    const rIn = Math.min(subR, widthIn * 0.32);
+                    if (t < 0.33) {
+                        const st = t / 0.33;
+                        const ang = perpAngle + (data.isRight ? Math.PI / 2 : -Math.PI / 2) * st;
+                        acX = inArc1Center.x + rIn * Math.cos(ang);
+                        acY = inArc1Center.y + rIn * Math.sin(ang);
+                        acHdg = norm360(data.outboundHeadingActive + (data.isRight ? 90 : -90) * st);
+                        acColor = '#38bdf8';
+                    } else if (t < 0.67) {
+                        const st = (t - 0.33) / 0.34;
+                        acX = inSplitP1.x + (inSplitP2.x - inSplitP1.x) * st;
+                        acY = inSplitP1.y + (inSplitP2.y - inSplitP1.y) * st;
+                        acHdg = data.crossLegHeading2D;
+                        acColor = '#fbbf24';
+                    } else {
+                        const st = (t - 0.67) / 0.33;
+                        const ang = outbdRad + (data.isRight ? Math.PI / 2 : -Math.PI / 2) * st;
+                        acX = inArc2Center.x + rIn * Math.cos(ang);
+                        acY = inArc2Center.y + rIn * Math.sin(ang);
+                        acHdg = norm360(data.crossLegHeading2D + (data.isRight ? 90 : -90) * st);
+                        acColor = '#38bdf8';
+                    }
+                } else {
+                    const invT = 1 - t;
+                    acX = invT * invT * corrOutEndX + 2 * invT * t * turnCtrlX + t * t * inbdStartX;
+                    acY = invT * invT * corrOutEndY + 2 * invT * t * turnCtrlY + t * t * inbdStartY;
+                    acHdg = norm360(data.outboundHeadingActive + (data.isRight ? 180 : -180) * t);
+                    acColor = '#38bdf8';
+                }
+            } else {
+                const t = (p - 0.80) / 0.20;
+                acX = inbdStartX + (fixX - inbdStartX) * t;
+                acY = inbdStartY + (fixY - inbdStartY) * t;
+                acHdg = data.inboundHeading;
+                acColor = '#34d399';
+            }
+
+            // 7. Draw Live Deflecting CDI Needle & TO/FROM Flag at Center Fix
+            // Cross-track offset from Inbound Course line (positive = aircraft is toward holding side)
+            const dxFix = acX - fixX;
+            const dyFix = acY - fixY;
+            const crossTrackPx = dxFix * Math.cos(perpAngle) + dyFix * Math.sin(perpAngle);
+            const alongTrackPx = dxFix * Math.cos(inbdRad) + dyFix * Math.sin(inbdRad);
+
+            // Clamp CDI needle deflection to ±2.2 dots around the center Fix
+            const maxDeflectPx = dotSpacing * 2.2;
+            const cdiDeflectPx = Math.max(-maxDeflectPx, Math.min(maxDeflectPx, crossTrackPx * 0.5));
+            const needleLen = roseR * 0.44;
+            const nCenterX = fixX + cdiDeflectPx * Math.cos(perpAngle);
+            const nCenterY = fixY + cdiDeflectPx * Math.sin(perpAngle);
+
+            ctx.save();
+            // Deflecting CDI Deviation Bar (Emerald Green)
+            ctx.strokeStyle = '#34d399';
+            ctx.lineWidth = 3;
+            ctx.shadowColor = 'rgba(52, 211, 153, 0.5)';
+            ctx.shadowBlur = 6;
+            ctx.beginPath();
+            ctx.moveTo(nCenterX - needleLen * Math.cos(inbdRad), nCenterY - needleLen * Math.sin(inbdRad));
+            ctx.lineTo(nCenterX + needleLen * Math.cos(inbdRad), nCenterY + needleLen * Math.sin(inbdRad));
+            ctx.stroke();
+            ctx.shadowBlur = 0;
+
+            // TO / FROM Indicator Triangle beside the CDI Center
+            const isToFix = alongTrackPx <= 2; // Aircraft is on the inbound side approaching the fix
+            const flagDir = isToFix ? inbdRad : outbdRad;
+            const flagOffsetAngle = perpAngle + Math.PI; // Place neatly on non-holding side of center
+            const flagBaseX = fixX + 16 * Math.cos(flagOffsetAngle) + 14 * Math.cos(flagDir);
+            const flagBaseY = fixY + 16 * Math.sin(flagOffsetAngle) + 14 * Math.sin(flagDir);
+
+            ctx.fillStyle = isToFix ? '#34d399' : '#fbbf24';
+            ctx.beginPath();
+            ctx.moveTo(flagBaseX + 7 * Math.cos(flagDir), flagBaseY + 7 * Math.sin(flagDir));
+            ctx.lineTo(flagBaseX - 5 * Math.cos(flagDir) + 5 * Math.cos(flagDir + Math.PI / 2), flagBaseY - 5 * Math.sin(flagDir) + 5 * Math.sin(flagDir + Math.PI / 2));
+            ctx.lineTo(flagBaseX - 5 * Math.cos(flagDir) - 5 * Math.cos(flagDir + Math.PI / 2), flagBaseY - 5 * Math.sin(flagDir) - 5 * Math.sin(flagDir + Math.PI / 2));
+            ctx.closePath();
+            ctx.fill();
+
+            ctx.font = 'bold 9px "JetBrains Mono", monospace';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(isToFix ? 'TO' : 'FR', flagBaseX - 13 * Math.cos(flagDir), flagBaseY - 13 * Math.sin(flagDir));
+            ctx.restore();
+
+            // 8. Draw Central Holding Fix Symbol (VOR / Waypoint Circle at Exact CDI Center)
+            ctx.save();
+            ctx.fillStyle = '#090d16';
+            ctx.strokeStyle = '#34d399';
+            ctx.lineWidth = 2.5;
+            ctx.beginPath();
+            ctx.arc(fixX, fixY, 7, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+
+            ctx.fillStyle = '#34d399';
+            ctx.beginPath();
+            ctx.arc(fixX, fixY, 2.5, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.font = 'bold 10px "JetBrains Mono", monospace';
+            ctx.fillStyle = '#f8fafc';
+            ctx.textAlign = 'left';
+            ctx.fillText('FIX', fixX + 11, fixY - 11);
+            ctx.restore();
+
+            // 9. Draw Aircraft Icon on top layer
+            drawAircraftIcon(ctx, acX, acY, acHdg, acColor);
+        }
+
+        // Animation Loop
+        function animateLoop(timestamp) {
+            if (!state.lastFrameTime) state.lastFrameTime = timestamp;
+            const dt = (timestamp - state.lastFrameTime) / 1000;
+            state.lastFrameTime = timestamp;
+
+            if (state.animPlaying && state.activeView === 'sim') {
+                state.animProgress += dt * 0.085 * state.animSpeed;
+                if (state.animProgress >= 1.0) {
+                    state.animProgress -= 1.0;
+                }
+                const data = calculateHoldingData(state);
+                updateHUDForPhase(data);
+                drawCanvas();
+            }
+            requestAnimationFrame(animateLoop);
+        }
+
+        // =========================================================================
+        // PRACTICE QUIZ ENGINE
+        // =========================================================================
+        function generateQuizQuestion() {
+            quizState.inbound = (Math.floor(Math.random() * 36) + 1) * 10;
+            quizState.heading = (Math.floor(Math.random() * 36) + 1) * 10;
+            quizState.turn = Math.random() > 0.3 ? 'R' : 'L';
+            quizState.windDir = (Math.floor(Math.random() * 36) + 1) * 10;
+            quizState.windSpd = (Math.floor(Math.random() * 5) + 2) * 5; // 10 - 30 kts
+            quizState.tas = 120;
+            quizState.answered = false;
+
+            const qData = calculateHoldingData({
+                inboundCourse: quizState.inbound,
+                aircraftHeading: quizState.heading,
+                turnDirection: quizState.turn,
+                windDir: quizState.windDir,
+                windSpeed: quizState.windSpd,
+                tas: quizState.tas,
+                method: '3D'
+            });
+
+            document.getElementById('q-inbd').textContent = formatHdg(quizState.inbound);
+            document.getElementById('q-turn').textContent = quizState.turn === 'R' ? 'RIGHT' : 'LEFT';
+            document.getElementById('q-hdg').textContent = formatHdg(quizState.heading);
+            document.getElementById('q-wind').textContent = `${formatHdg(quizState.windDir)}/${quizState.windSpd}kt`;
+            document.getElementById('q-tas').textContent = `${quizState.tas} / ${qData.d1}°`;
+
+            document.getElementById('quiz-prompt').innerHTML = `
+                Hold on the <strong class="text-emerald-400">${formatHdg(quizState.inbound)}</strong> inbound course, <strong class="text-sky-400">${quizState.turn === 'R' ? 'Right (Standard)' : 'Left (Non-Standard)'}</strong> turns. Aircraft heading to the fix is <strong class="text-fuchsia-400">${formatHdg(quizState.heading)}</strong>. Wind is <strong class="text-amber-400">${formatHdg(quizState.windDir)} at ${quizState.windSpd} kts</strong>, TAS <strong class="text-white">${quizState.tas} kts</strong> (1d = ${qData.d1}°).
+            `;
+
+            document.getElementById('ans-out-2d').value = '';
+            document.getElementById('ans-out-time').value = '';
+            document.getElementById('ans-out-3d').value = '';
+            document.getElementById('ans-2d-sec').value = '';
+            document.getElementById('quiz-feedback').classList.add('hidden');
+        }
+
+        function checkQuizAnswers() {
+            const qData = calculateHoldingData({
+                inboundCourse: quizState.inbound,
+                aircraftHeading: quizState.heading,
+                turnDirection: quizState.turn,
+                windDir: quizState.windDir,
+                windSpeed: quizState.windSpd,
+                tas: quizState.tas,
+                method: '2D'
+            });
+
+            const uEntry = document.getElementById('ans-entry').value;
+            const uOut2d = norm360(parseInt(document.getElementById('ans-out-2d').value, 10) || 0);
+            const uOutTime = parseInt(document.getElementById('ans-out-time').value, 10) || 0;
+            const uOut3d = norm360(parseInt(document.getElementById('ans-out-3d').value, 10) || 0);
+            const uTurn2d = document.getElementById('ans-2d-turn').value;
+            const u2dSec = parseInt(document.getElementById('ans-2d-sec').value, 10);
+
+            const expected2dSec = qData.headwindTurn2D === 'NEITHER' ? 0 : qData.d2Seconds;
+
+            const cEntry = uEntry === qData.entryType;
+            const cOut2d = Math.abs(signedAngleDiff(uOut2d, qData.outboundHeading2D)) <= 2;
+            const cOutTime = Math.abs(uOutTime - qData.outboundSeconds) <= 2;
+            const cOut3d = Math.abs(signedAngleDiff(uOut3d, qData.outboundHeading3D)) <= 2;
+            const cTurn2d = uTurn2d === qData.headwindTurn2D;
+            const c2dSec = !isNaN(u2dSec) && Math.abs(u2dSec - expected2dSec) <= 1;
+
+            const allCorrect = cEntry && cOut2d && cOutTime && cOut3d && cTurn2d && c2dSec;
+
+            if (!quizState.answered) {
+                quizState.total += 1;
+                if (allCorrect) quizState.score += 1;
+                quizState.answered = true;
+                document.getElementById('quiz-score').textContent = `${quizState.score} / ${quizState.total}`;
+            }
+
+            const turnLabelMap = {
+                'OUTBOUND_TURN': `Outbound Turn (Roll out 90° → HDG ${formatHdg(qData.crossLegHeading2D)})`,
+                'INBOUND_TURN': `Inbound Turn (Roll out 90° → HDG ${formatHdg(qData.crossLegHeading2D)})`,
+                'NEITHER': 'Neither (Pure Crosswind)'
+            };
+
+            const fb = document.getElementById('quiz-feedback');
+            fb.classList.remove('hidden');
+            fb.className = allCorrect
+                ? 'mt-4 p-4 rounded-xl border border-emerald-500/40 bg-emerald-500/10 text-xs leading-relaxed text-slate-200'
+                : 'mt-4 p-4 rounded-xl border border-amber-500/40 bg-amber-500/10 text-xs leading-relaxed text-slate-200';
+
+            fb.innerHTML = `
+                <div class="font-bold text-sm mb-2 ${allCorrect ? 'text-emerald-400' : 'text-amber-400'}">
+                    ${allCorrect ? '✓ Spot On! All 2D & 3D calculations verified.' : 'Review Solution Breakdown:'}
+                </div>
+                <ul class="space-y-1 font-mono">
+                    <li>${cEntry ? '✅' : '❌'} Entry: <strong>${qData.entryType}</strong> (${qData.entrySector})</li>
+                    <li>${cOut2d ? '✅' : '❌'} 2D Outbound Heading (1d = ${qData.d1}°): <strong>${formatHdg(qData.outboundHeading2D)}</strong> (Inbound: ${formatHdg(qData.inboundHeading)})</li>
+                    <li>${cOutTime ? '✅' : '❌'} Outbound Leg Time: <strong>${qData.outboundSeconds}s</strong> (${qData.outboundTimeStr} | 60s ${qData.timeAdjustSec >= 0 ? '+' : '−'} ${Math.abs(qData.timeAdjustSec)}s)</li>
+                    <li>${cOut3d ? '✅' : '❌'} 3D Outbound Heading (3d = ${qData.d3}°): <strong>${formatHdg(qData.outboundHeading3D)}</strong></li>
+                    <li>${cTurn2d ? '✅' : '❌'} 2D Headwind Turn Split: <strong>${turnLabelMap[qData.headwindTurn2D]}</strong></li>
+                    <li>${c2dSec ? '✅' : '❌'} 2D Cross-Leg Timing (2d = 2 × ${qData.d1}°): <strong>${expected2dSec} seconds</strong></li>
+                </ul>
+            `;
+        }
+
+        function loadQuizIntoSim() {
+            state.inboundCourse = quizState.inbound;
+            state.aircraftHeading = quizState.heading;
+            state.turnDirection = quizState.turn;
+            state.windDir = quizState.windDir;
+            state.windSpeed = quizState.windSpd;
+            state.tas = quizState.tas;
+            syncControlsFromState();
+            setActiveView('sim');
+            updateAll();
+        }
+
+        // =========================================================================
+        // INITIALIZATION ON WINDOW LOAD
+        // =========================================================================
+        window.onload = function () {
+            resizeCanvas();
+            generateQuizQuestion();
+            updateAll();
+            requestAnimationFrame(animateLoop);
+        };
+    </script>
+</body>
+</html>
